@@ -23,6 +23,30 @@ Copy-Item .env.example .env
 
 Fill in `.env` (NIM / Cloudflare keys). Never commit `.env`.
 
+## Run it (D1)
+
+Generate the synthetic, bank-partitioned world (about 5 s; writes `data/rs5_8cr/`):
+
+```powershell
+uv run fraudlens generate
+```
+
+The command prints the three story alert IDs. To investigate one, the agent plans tool calls with the LLM and runs the bank-scoped tools:
+
+```powershell
+uv run fraudlens investigate ALERT-0072
+```
+
+- With NIM or Cloudflare keys in `.env`, the model plans; without them, the default plan runs.
+- `DEMO_MODE=record` fills `demo/replay_cache/`. `DEMO_MODE=replay` then runs fully offline.
+- Add `--json` for full tool outputs.
+
+Start the mock ledger gateway (REST + SSE on port 7070, state in `data/mock_ledger.json`):
+
+```powershell
+cd ledger; npm run gateway
+```
+
 ## Checks (run before every push)
 
 ```powershell
@@ -48,7 +72,7 @@ ledger/
   chaincode/          TS chaincode                                   (P3)
   gateway/            REST + WS; MockLedger and FabricLedger         (P3)
   network/            Microfab / test-network config, keeper         (P3)
-ui/                   React + Vite + Cytoscape                       (P3 shell, P1 graph, P2 narrative)
+ui/                   React + Vite + Cytoscape; style: docs/ui-style.md (P3 shell, P1 graph, P2 narrative)
 evals/ demo/ docs/ scripts/ tests/
 ```
 

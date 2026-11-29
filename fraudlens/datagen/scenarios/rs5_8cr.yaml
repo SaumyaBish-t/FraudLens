@@ -61,9 +61,9 @@ story:
       to_banks: [BankC, BankD]
 
 alerts:                            # rules that fire; the timestamp is what the alert engine sees
-  - { bank: BankA, rule_id: R-LARGE_OUTFLOW-01, on: step0, delay_s: 30 }
-  - { bank: BankB, rule_id: R-FANOUT-01,        on: step1, delay_s: 240 }
-  - { bank: CoopBank, rule_id: R-SHARED_DEVICE-01, on: mule_layer, delay_s: 600 }
+  - { bank: BankA, rule_id: R-LARGE_OUTFLOW-01, trigger: step0, delay_s: 30 }
+  - { bank: BankB, rule_id: R-FANOUT-01,        trigger: step1, delay_s: 240 }
+  - { bank: CoopBank, rule_id: R-SHARED_DEVICE-01, trigger: mule_layer, delay_s: 600 }
 
 injected_typologies:               # extra labelled cases for evals (beyond the story)
   FANOUT: 12

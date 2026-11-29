@@ -106,7 +106,7 @@ hold:  REQUESTED ─AckHold(holder)→ ACKED ─ReleaseHold(both)→ RELEASED
 - each carries a random 16-byte `nonce` so the on-chain private-data hash is not brute-forceable;
 - `LookupSignal` is a transaction that emits `SignalLookedUp`, so lookups are auditable.
 
-**Gateway REST** (same for MockLedger and FabricLedger). Headers `X-Org-Msp`, `X-Actor`.
+**Gateway REST** (same for MockLedger and FabricLedger). Headers `X-Org-Msp`, `X-Actor` (`analyst:<id>` or `system:<own MSP>`).
 
 | Call | Route |
 |---|---|
@@ -117,7 +117,14 @@ hold:  REQUESTED ─AckHold(holder)→ ACKED ─ReleaseHold(both)→ RELEASED
 | shareSignal / lookupSignal | `POST /signals`, `GET /signals/:fingerprint` |
 | requestHold | `POST /holds` |
 | ackHold / rejectHold / approveRelease | `POST /holds/:hold_id/ack`, `/reject`, `/release` |
-| events | `WS /events` (stream of `LedgerEvent`) |
+| getHold | `GET /holds/:hold_id` |
+| expireHold / flagMissedDeadline (keeper) | `POST /holds/:hold_id/expire`, `/flag-missed` |
+| events | `GET /events`: Server-Sent Events stream of `LedgerEvent` (use `EventSource` in the UI) |
+| health | `GET /health` |
+
+Errors: `{error, message}` with 400 `BAD_REQUEST`, 401 missing/unknown identity, 403 `FORBIDDEN`, 404 `NOT_FOUND`, 409 `BAD_STATE`.
+
+**Mock only:** header `X-Mock-Now: <ISO UTC>` overrides the clock (demos, tests). The gateway adds a random `nonce` to `POST /signals` if the client omits it. On Fabric, `ShareSignal` and `LookupSignal` take their fields from the **transient map** (`signal`, `query`) so fingerprints never appear in transaction arguments.
 
 ## 6. Crypto
 

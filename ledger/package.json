@@ -1,12 +1,15 @@
 {
   "name": "fraudlens-ledger",
   "private": true,
+  "type": "module",
   "workspaces": [
-    "shared"
+    "shared",
+    "chaincode"
   ],
   "scripts": {
-    "typecheck": "tsc -p shared --noEmit",
-    "test": "node --experimental-strip-types --no-warnings --test \"shared/test/**/*.test.ts\""
+    "typecheck": "tsc -p shared --noEmit && tsc -p gateway --noEmit && tsc -p chaincode --noEmit",
+    "test": "node --experimental-strip-types --no-warnings --test \"shared/test/**/*.test.ts\" \"gateway/test/**/*.test.ts\" \"chaincode/test/**/*.test.ts\"",
+    "gateway": "node --experimental-strip-types --no-warnings gateway/src/server.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
