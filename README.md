@@ -75,7 +75,7 @@ uv run fraudlens record-demo
 
 That needs live keys in `.env`. The full flow covers request, acknowledge (the holding bank holds min(requested, balance)), dual release and the per-case ledger timeline on the case view.
 
-The model narrative uses NIM or Cloudflare from `.env`. For reasoning models such as `gpt-oss`, set `LLM_REASONING_EFFORT=low` and `LLM_MAX_TOKENS=4096`, otherwise answers can come back empty and the deterministic template narrative is used instead. For a fast, offline demo, run once with `DEMO_MODE=record`, then use `DEMO_MODE=replay`.
+The model narrative uses NIM or Cloudflare from `.env`. For reasoning models such as `gpt-oss`, set `LLM_REASONING_EFFORT=low` and `LLM_MAX_TOKENS=4096`, otherwise answers can come back empty and the deterministic template narrative is used instead. Nemotron on NIM sometimes spends its whole token budget thinking on a long narrator prompt (seen at 16k tokens) and returns nothing; that run falls back to the template. `NIM_THINKING=off` is fast but its narratives usually fail the placeholder schema, so it is off by default. For a fast, offline demo, run once with `DEMO_MODE=record`, then use `DEMO_MODE=replay`.
 
 ## Run on real Fabric (D4)
 
@@ -92,7 +92,7 @@ cd ledger; npm run gateway:fabric
 Then start the API and UI as usual. They talk to the same gateway REST API on port 7070, so nothing else changes. Check it with the integration test (case, private signal, hold with state-based endorsement, dual release):
 
 ```powershell
-cd ledger; $env:FABRIC_IT="1"; npm run test:fabric
+cd ledger; npm run test:fabric
 ```
 
 Notes:
@@ -101,6 +101,25 @@ Notes:
 - Org admin identities land in `ledger/network/_cfg/`, which is gitignored.
 - On Fabric the clock is real: `X-Mock-Now` is refused and the keeper runs every 15 s.
 - The mock gateway (`npm run gateway`) stays the default and the fallback.
+
+## Evals
+
+```powershell
+uv run fraudlens eval
+```
+
+This runs offline in a few seconds and writes `evals/reports/latest.md` (committed) and `latest.json` (gitignored). It covers:
+- triage against the status quo;
+- ablations: no RAG, no graph tools, no SignalShare;
+- typology precision and recall;
+- retrieval recall@k;
+- verifier fault-injection catch rate;
+- a 20-payload prompt-injection red team;
+- money still in place when each bank first looks, with vs without SignalShare;
+- partial holds vs full freezes;
+- latency and tokens.
+
+Add `--redteam-model` to run the red team with the live model narrative. Answers are kept in `evals/cache/redteam/`, so reruns replay them.
 
 ## CLI (D1/D2)
 
