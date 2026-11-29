@@ -301,7 +301,10 @@ Events: one per transition, consumed by the gateway and pushed to the UI over a 
   - integration test on Fabric, including a negative check: an ack endorsed by one bank only is rejected (state-based endorsement works);
   - the full demo (investigate, auto-signal, hold, ack, dual release, timeline) runs on Fabric;
   - Fabric showed one rule the mock missed: no writes after a private-data range query. Signal keys changed to point reads, and the fake stub now enforces the rule.
-- **Not done yet:** evals and pitch (D4–D5).
+- **D4 evals done:**
+  - `fraudlens eval` produces `evals/reports/latest.md`, covering every automated metric in section 6;
+  - the human triage pilot and Caliper are still open.
+- **Not done yet:** triage pilot, pitch facts, deck and video (D4–D5).
 
 ### In scope for this deadline
 Bank-partitioned data · auto-signal at the threshold · numbers-by-reference + verifier + fault-inject · pro-rata partial hold · directed signals via implicit collections (with salted values) · state-based endorsement for hold ack (on Fabric; the mock emulates it) · Merkle evidence anchor · replay mode · red team · mini triage pilot.

@@ -102,6 +102,25 @@ Notes:
 - On Fabric the clock is real: `X-Mock-Now` is refused and the keeper runs every 15 s.
 - The mock gateway (`npm run gateway`) stays the default and the fallback.
 
+## Evals
+
+```powershell
+uv run fraudlens eval
+```
+
+This runs offline in a few seconds and writes `evals/reports/latest.md` (committed) and `latest.json` (gitignored). It covers:
+- triage against the status quo;
+- ablations: no RAG, no graph tools, no SignalShare;
+- typology precision and recall;
+- retrieval recall@k;
+- verifier fault-injection catch rate;
+- a 20-payload prompt-injection red team;
+- money still in place when each bank first looks, with vs without SignalShare;
+- partial holds vs full freezes;
+- latency and tokens.
+
+Add `--redteam-model` to run the red team with the live model narrative. Answers are kept in `evals/cache/redteam/`, so reruns replay them.
+
 ## CLI (D1/D2)
 
 Generate the synthetic, bank-partitioned world (about 5 s; writes `data/rs5_8cr/`):
