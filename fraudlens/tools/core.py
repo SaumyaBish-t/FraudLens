@@ -202,7 +202,8 @@ def _paths(res: TaintResult, own_bank: str, is_sink) -> list[TracePath]:
     def walk(account: str, after_seq: int, chain: list[TaintHop]) -> None:
         nxt = [h for h in by_src.get(account, []) if h.txn.seq > after_seq and h not in chain]
         if not nxt:
-            leaf(chain)
+            if chain:  # no tainted outflow from the root yet: no paths, all taint still in the root
+                leaf(chain)
             return
         for h in nxt:
             if len(paths) >= MAX_PATHS:
@@ -240,6 +241,6 @@ def trace_funds(ctx: ToolContext, a: TraceArgs) -> TraceResult:
     else:
         traced = res.root_tainted_paise
     return TraceResult(
-        root_account=a.account, depth=a.depth, window_min=a.window_min, root_tainted_paise=res.root_tainted_paise,
+        root_account=a.account, root_txn_id=root.txn_id, root_ts=root.ts, depth=a.depth, window_min=a.window_min, root_tainted_paise=res.root_tainted_paise,
         total_traced_paise=traced, paths=paths,
     )

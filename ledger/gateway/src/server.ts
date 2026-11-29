@@ -59,12 +59,17 @@ async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> 
 export async function startGateway(opts: GatewayOptions = {}): Promise<Gateway> {
   const engine = new LedgerEngine(new MemoryKV(opts.file ?? null));
   const sse = new Set<ServerResponse>();
+  const recent: LedgerEvent[] = []; // replayed to new subscribers so a reloaded UI shows recent activity
+  const RECENT_MAX = 100;
   const allowMockClock = opts.allowMockClock ?? true;
   const cors = opts.corsOrigin ?? "*";
   let txSeq = 0;
 
+  const sseLine = (ev: LedgerEvent) => `id: ${ev.event_id}\nevent: ${ev.type}\ndata: ${JSON.stringify(ev)}\n\n`;
   const broadcast = (ev: LedgerEvent) => {
-    const line = `id: ${ev.event_id}\nevent: ${ev.type}\ndata: ${JSON.stringify(ev)}\n\n`;
+    recent.push(ev);
+    if (recent.length > RECENT_MAX) recent.shift();
+    const line = sseLine(ev);
     for (const res of sse) res.write(line);
   };
 
@@ -118,6 +123,11 @@ export async function startGateway(opts: GatewayOptions = {}): Promise<Gateway> 
   });
   route("POST", "/holds", async (req, _p, body) => withEvent(await engine.requestHold(ctxFrom(req), b(body))));
   route("GET", "/holds/:hold_id", async (_r, p) => engine.getHold(p.hold_id!));
+  route("GET", "/holds", async (req) => {
+    const msp = new URL(req.url ?? "/", "http://localhost").searchParams.get("msp") ?? "";
+    if (!ORGS.has(msp)) throw new HttpError(400, "query ?msp=<org MSP> required");
+    return engine.listHolds(msp);
+  });
   route("POST", "/holds/:hold_id/ack", async (req, p) => withEvent(await engine.ackHold(ctxFrom(req), { hold_id: p.hold_id! })));
   route("POST", "/holds/:hold_id/reject", async (req, p, body) =>
     withEvent(await engine.rejectHold(ctxFrom(req), b({ ...body, hold_id: p.hold_id }))));
@@ -140,6 +150,7 @@ export async function startGateway(opts: GatewayOptions = {}): Promise<Gateway> 
     if (req.method === "GET" && url.pathname === "/events") {
       res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
       res.write(": connected\n\n");
+      for (const ev of recent) res.write(sseLine(ev));
       sse.add(res);
       req.on("close", () => sse.delete(res));
       return;

@@ -346,7 +346,7 @@
     ]
   },
   "manifest": {
-    "contracts_version": "0.1.0",
+    "contracts_version": "0.2.0",
     "model_provider": "replay",
     "model_id": "example-model",
     "prompt_template_hash": "c0134a01b0c26efe652d790a8e07662ef46052dc3b92fb183ab90e17c45729b7",
@@ -359,7 +359,9 @@
       "similar_cases": "0.1.0",
       "playbook": "0.1.0",
       "hold_calculator": "0.1.0",
-      "signal_lookup": "0.1.0"
+      "signal_lookup": "0.1.0",
+      "device_links": "0.1.0",
+      "inflow_pattern": "0.1.0"
     },
     "data_snapshot_hash": "052be26ae0a764ed09c63f699afaf0c2a25387937ed2b68a9a70fe19bae61836",
     "verifier_version": "0.1.0",

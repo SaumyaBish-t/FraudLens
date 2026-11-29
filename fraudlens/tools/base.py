@@ -33,6 +33,7 @@ class ToolContext:
     view: BankView
     as_of: datetime  # tools never see transfers after this instant
     alert_ref: str | None = None
+    ledger: Any | None = None  # LedgerClient for signal_lookup (read-only lookups)
 
 
 @dataclass(frozen=True)
@@ -66,13 +67,15 @@ class ToolRunner:
     bank_id: BankId
     as_of: datetime
     alert_ref: str | None = None
+    ledger: Any | None = None
     results: list[ToolResult] = field(default_factory=list)
     errors: list[ToolCallError] = field(default_factory=list)
     _n: int = 0
 
     @property
     def ctx(self) -> ToolContext:
-        return ToolContext(view=self.store.view(self.bank_id.value), as_of=self.as_of, alert_ref=self.alert_ref)
+        return ToolContext(view=self.store.view(self.bank_id.value), as_of=self.as_of, alert_ref=self.alert_ref,
+                           ledger=self.ledger)
 
     def call(self, call: ToolCall) -> ToolResult | ToolCallError:
         spec = REGISTRY.get(call.tool)

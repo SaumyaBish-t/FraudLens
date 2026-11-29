@@ -23,7 +23,37 @@ Copy-Item .env.example .env
 
 Fill in `.env` (NIM / Cloudflare keys). Never commit `.env`.
 
-## Run it (D1)
+## Run the demo (D2)
+
+Three processes. Start them in this order, each in its own terminal, from the repo root.
+
+1. Ledger gateway (mock ledger, port 7070):
+
+```powershell
+cd ledger; npm run gateway
+```
+
+2. FraudLens API (port 8000; it detects the gateway at start-up):
+
+```powershell
+uv run fraudlens serve
+```
+
+3. Analyst UI (port 5173), then open http://localhost:5173:
+
+```powershell
+cd ui; npm install; npm run dev
+```
+
+**Demo path:**
+1. As **Bank B**, open the `demo` alert. The copilot investigates and auto-signals Co-op Bank.
+2. Click **Request partial holds**.
+3. Switch to **Co-op Bank** → **Hold requests** and **Acknowledge**.
+4. Tick **Inject a wrong number** on a case to show the verifier catching it.
+
+The model narrative uses NIM or Cloudflare from `.env`. For reasoning models such as `gpt-oss`, set `LLM_REASONING_EFFORT=low` and `LLM_MAX_TOKENS=4096`, otherwise answers can come back empty and the deterministic template narrative is used instead. For a fast, offline demo, run once with `DEMO_MODE=record`, then use `DEMO_MODE=replay`.
+
+## CLI (D1/D2)
 
 Generate the synthetic, bank-partitioned world (about 5 s; writes `data/rs5_8cr/`):
 
@@ -31,7 +61,7 @@ Generate the synthetic, bank-partitioned world (about 5 s; writes `data/rs5_8cr/
 uv run fraudlens generate
 ```
 
-The command prints the three story alert IDs. To investigate one, the agent plans tool calls with the LLM and runs the bank-scoped tools:
+The command prints the three story alert IDs. To investigate one (plan, tools, risk score, verified narrative, recommended action):
 
 ```powershell
 uv run fraudlens investigate ALERT-0072
@@ -39,7 +69,7 @@ uv run fraudlens investigate ALERT-0072
 
 - With NIM or Cloudflare keys in `.env`, the model plans; without them, the default plan runs.
 - `DEMO_MODE=record` fills `demo/replay_cache/`. `DEMO_MODE=replay` then runs fully offline.
-- Add `--json` for full tool outputs.
+- `--template` uses the deterministic narrative, `--fault` plants a wrong number for the verifier, `--json` prints the full result.
 
 Start the mock ledger gateway (REST + SSE on port 7070, state in `data/mock_ledger.json`):
 
@@ -55,6 +85,10 @@ uv run pytest
 
 ```powershell
 cd ledger; npm test; npm run typecheck
+```
+
+```powershell
+cd ui; npm run typecheck
 ```
 
 ## Layout

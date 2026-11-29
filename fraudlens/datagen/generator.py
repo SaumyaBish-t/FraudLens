@@ -101,6 +101,54 @@ class World:
     alerts: list[dict[str, Any]] = field(default_factory=list)
     labels: list[dict[str, Any]] = field(default_factory=list)
     story: dict[str, Any] = field(default_factory=dict)
+    cases: list[dict[str, Any]] = field(default_factory=list)
+
+
+# Raw feature ranges per case template, uniform (lo, hi). Keys follow fraudlens.scoring.features.FEATURES.
+CASE_TEMPLATES: dict[str, dict[str, tuple[float, float]]] = {
+    "FANOUT": dict(fanout_recipients=(6, 14), inflow_ratio=(50, 5000), days_dormant=(0, 20), account_age_days=(60, 400),
+                   shared_accounts=(0, 1), near_threshold=(0, 0), traced_share=(0.7, 1), is_business=(0, 0)),
+    "DORMANT_INFLOW": dict(fanout_recipients=(0, 3), inflow_ratio=(100, 100000), days_dormant=(60, 300),
+                           account_age_days=(300, 2000), shared_accounts=(0, 0), near_threshold=(0, 0),
+                           traced_share=(0, 0.5), is_business=(0, 0)),
+    "RAPID_PASS_THROUGH": dict(fanout_recipients=(1, 2), inflow_ratio=(20, 2000), days_dormant=(0, 30),
+                               account_age_days=(30, 200), shared_accounts=(0, 1), near_threshold=(0, 0),
+                               traced_share=(0.85, 1), is_business=(0, 0)),
+    "CIRCULAR_FLOW": dict(fanout_recipients=(1, 1), inflow_ratio=(2, 20), days_dormant=(0, 10), account_age_days=(150, 900),
+                          shared_accounts=(0, 0), near_threshold=(0, 0), traced_share=(0.9, 1), is_business=(0, 1)),
+    "STRUCTURING": dict(fanout_recipients=(0, 1), inflow_ratio=(5, 50), days_dormant=(0, 10), account_age_days=(200, 900),
+                        shared_accounts=(0, 0), near_threshold=(6, 14), traced_share=(0, 0.3), is_business=(0, 0)),
+    "MULE_RING_SHARED_DEVICE": dict(fanout_recipients=(1, 2), inflow_ratio=(50, 5000), days_dormant=(0, 60),
+                                    account_age_days=(10, 60), shared_accounts=(3, 6), near_threshold=(0, 0),
+                                    traced_share=(0.8, 1), is_business=(0, 0)),
+    "NONE_PAYROLL": dict(fanout_recipients=(10, 25), inflow_ratio=(1, 3), days_dormant=(0, 5), account_age_days=(1500, 3000),
+                         shared_accounts=(0, 0), near_threshold=(0, 0), traced_share=(0, 0.3), is_business=(1, 1)),
+    "NONE_FESTIVAL": dict(fanout_recipients=(0, 2), inflow_ratio=(3, 15), days_dormant=(0, 10), account_age_days=(300, 2000),
+                          shared_accounts=(0, 0), near_threshold=(0, 0), traced_share=(0, 0.2), is_business=(0, 0)),
+    "NONE_BUSINESS_CYCLE": dict(fanout_recipients=(1, 3), inflow_ratio=(1, 5), days_dormant=(0, 3),
+                                account_age_days=(1000, 3000), shared_accounts=(0, 0), near_threshold=(0, 1),
+                                traced_share=(0.3, 0.7), is_business=(1, 1)),
+}
+
+CASE_SUMMARIES = {
+    "FANOUT": "Large inflow split to {r} new payees within minutes; recipients were fresh accounts.",
+    "DORMANT_INFLOW": "Account quiet for {d} days suddenly received a very large credit.",
+    "RAPID_PASS_THROUGH": "About {t}% of the inflow left within minutes to a single beneficiary.",
+    "CIRCULAR_FLOW": "Funds returned to origin through intermediaries the same day.",
+    "STRUCTURING": "{n} deposits just under the ₹50,000 threshold in one day from several senders.",
+    "MULE_RING_SHARED_DEVICE": "{s} accounts on one device received and forwarded funds to a collector.",
+    "NONE_PAYROLL": "Monthly payroll run by a long-standing employer account; matched HR records.",
+    "NONE_FESTIVAL": "Festival-season gift from a family member; customer confirmed.",
+    "NONE_BUSINESS_CYCLE": "Regular invoice and credit-note cycle between two trading firms.",
+}
+
+CASE_NOTES = {
+    "confirmed_fraud": ["Hold placed on traced amount; LEA informed.", "Confirmed mule; account restricted after review.",
+                        "Counterparty bank acknowledged hold within deadline."],
+    "false_positive": ["Customer verified; alert closed.", "Benign pattern; rule threshold noted for tuning.",
+                       "Documents provided; no further action."],
+    "inconclusive": ["Insufficient cross-bank visibility; monitoring.", "Escalated for second review."],
+}
 
 
 class Generator:
@@ -194,6 +242,7 @@ class Generator:
         self._typologies()
         self._lookalikes()
         self._finalize()
+        self._past_cases()
         return self.w
 
     def _background(self) -> None:
@@ -326,8 +375,9 @@ class Generator:
         for i, (m, t_in) in enumerate(zip(mules, step1)):
             cash = int(t_in.amount_paise * cash_share)
             fwd = t_in.amount_paise - cash
-            ts_c = t_in.ts + timedelta(minutes=float(self.rng.uniform(2, within / 3)))
-            ts_f = t_in.ts + timedelta(minutes=float(self.rng.uniform(1, within / 3)))
+            # mules move money 3..`within` minutes after it lands: an early warning still finds some of it
+            ts_c = t_in.ts + timedelta(minutes=float(self.rng.uniform(3, within)))
+            ts_f = t_in.ts + timedelta(minutes=float(self.rng.uniform(3, within)))
             self._txn(ts_c, m.account, self.cash_sink[m.bank_id], cash, "CASH", remark="ATM",
                       typology=Typology.MULE_RING_SHARED_DEVICE.value, instance_id=inst)
             l2 = layer2[i % len(layer2)]
@@ -526,6 +576,46 @@ class Generator:
         w.story["step0_txn_id"] = w.story.pop("_t0").txn_id
 
 
+    # ------------------------------------------------------------ past cases (retrieval corpus)
+
+    def _past_cases(self) -> None:
+        from fraudlens.scoring.features import vector
+
+        pc = self.sc.get("past_cases", {})
+        n = int(pc.get("count", 0))
+        holdout = float(pc.get("holdout_share", 0.2))
+        kinds = list(CASE_TEMPLATES)
+        weights = np.array([3, 2, 2, 1, 1.5, 2, 1.5, 1.5, 1.0])
+        weights = weights / weights.sum()
+        for i in range(1, n + 1):
+            kind = kinds[int(self.rng.choice(len(kinds), p=weights))]
+            raw: dict[str, Any] = {}
+            for f, (lo, hi) in CASE_TEMPLATES[kind].items():
+                v = float(self.rng.uniform(lo, hi)) if hi > lo else float(lo)
+                raw[f] = round(v, 3) if f in ("inflow_ratio", "traced_share") else int(round(v))
+            fraud = not kind.startswith("NONE")
+            r = self.rng.random()
+            if fraud:
+                outcome = "confirmed_fraud" if r < 0.85 else ("inconclusive" if r < 0.95 else "false_positive")
+            else:
+                outcome = "false_positive" if r < 0.9 else "inconclusive"
+            summary = CASE_SUMMARIES[kind].format(r=raw["fanout_recipients"], d=raw["days_dormant"],
+                                                  t=int(raw["traced_share"] * 100), n=raw["near_threshold"],
+                                                  s=raw["shared_accounts"] + 1)
+            notes = CASE_NOTES[outcome]
+            self.w.cases.append({
+                "case_id": f"C-{i:04d}",
+                "typologies": [kind] if fraud else [],
+                "template": kind,
+                "outcome": outcome,
+                "summary": summary,
+                "analyst_note": notes[int(self.rng.integers(0, len(notes)))],
+                "features": raw,
+                "vector": [round(x, 6) for x in vector(raw)],
+                "holdout": bool(self.rng.random() < holdout),
+            })
+
+
 # ---------------------------------------------------------------- write
 
 
@@ -550,6 +640,7 @@ def write_world(w: World, out_dir: Path) -> dict[str, Any]:
                          t.instance_id or ""])
     (out_dir / "alerts.json").write_text(json.dumps(w.alerts, indent=1), encoding="utf-8")
     (out_dir / "labels.json").write_text(json.dumps(w.labels, indent=1), encoding="utf-8")
+    (out_dir / "cases.json").write_text(json.dumps(w.cases, indent=1, ensure_ascii=False), encoding="utf-8")
     h = hashlib.sha256()
     for p in (acc_path, tx_path):
         h.update(p.read_bytes())
@@ -560,7 +651,7 @@ def write_world(w: World, out_dir: Path) -> dict[str, Any]:
         "story": w.story,
         "data_snapshot_hash": h.hexdigest(),
         "counts": {"accounts": len(w.accounts), "transfers": len(w.txns), "alerts": len(w.alerts),
-                   "typology_instances": len(w.labels)},
+                   "typology_instances": len(w.labels), "past_cases": len(w.cases)},
     }
     (out_dir / "meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
     _write_duckdb(out_dir)

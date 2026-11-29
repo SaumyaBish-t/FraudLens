@@ -83,6 +83,9 @@ test("end-to-end demo flow over HTTP with SSE events", async () => {
 
   const hist = await call("GET", `/cases/${caseId}/history`, null);
   assert.deepEqual(hist.json.map((e: any) => e.type), ["CaseOpened", "EvidenceAnchored", "HoldRequested", "HoldAcked"]);
+  const inbox = await call("GET", "/holds?msp=CoopBankMSP", null);
+  assert.ok(inbox.json.some((h: any) => h.hold_id === holdId));
+  assert.equal((await call("GET", "/holds?msp=Nope", null)).status, 400);
   const full = await call("GET", `/cases/${caseId}`, null);
   assert.equal(full.json.holds[0].state, "ACKED");
   assert.equal(full.json.anchors.length, 1);

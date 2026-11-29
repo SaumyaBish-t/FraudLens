@@ -49,6 +49,8 @@ class ToolName(StrEnum):
     PLAYBOOK = "playbook"
     HOLD_CALCULATOR = "hold_calculator"
     SIGNAL_LOOKUP = "signal_lookup"
+    DEVICE_LINKS = "device_links"
+    INFLOW_PATTERN = "inflow_pattern"
 
 
 # ---------------------------------------------------------------- alert
@@ -139,6 +141,8 @@ class TracePath(Frozen):
 
 class TraceResult(Frozen):
     root_account: AccountToken
+    root_txn_id: str
+    root_ts: UtcDatetime
     depth: int = Field(ge=1, le=6)
     window_min: int = Field(gt=0)
     taint_rule: Literal["pro_rata"] = "pro_rata"
@@ -201,6 +205,29 @@ class SignalLookupResult(Frozen):
     signals: list[SignalView]
 
 
+class DeviceGroup(Frozen):
+    device: str = Field(pattern=r"^DEV_\d{4,6}$")
+    accounts: list[AccountToken]  # other accounts of this bank using the same device
+
+
+class DeviceLinksResult(Frozen):
+    account: AccountToken
+    groups: list[DeviceGroup]
+    shared_account_count: int = Field(ge=0)  # distinct other accounts sharing any device
+
+
+class InflowPatternResult(Frozen):
+    """Inflow count and how many sit just under a reporting threshold (structuring)."""
+
+    account: AccountToken
+    window_hours: int = Field(gt=0)
+    threshold_paise: Paise
+    inflow_count: int = Field(ge=0)
+    near_threshold_count: int = Field(ge=0)  # within 10% below the threshold
+    total_inflow_paise: Paise
+    distinct_senders: int = Field(ge=0)
+
+
 ToolData = (
     Alert
     | AccountProfile
@@ -211,6 +238,8 @@ ToolData = (
     | PlaybookResult
     | HoldCalculation
     | SignalLookupResult
+    | DeviceLinksResult
+    | InflowPatternResult
 )
 
 DATA_MODEL_FOR_TOOL: dict[ToolName, type[Frozen]] = {
@@ -223,6 +252,8 @@ DATA_MODEL_FOR_TOOL: dict[ToolName, type[Frozen]] = {
     ToolName.PLAYBOOK: PlaybookResult,
     ToolName.HOLD_CALCULATOR: HoldCalculation,
     ToolName.SIGNAL_LOOKUP: SignalLookupResult,
+    ToolName.DEVICE_LINKS: DeviceLinksResult,
+    ToolName.INFLOW_PATTERN: InflowPatternResult,
 }
 
 

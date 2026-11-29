@@ -282,6 +282,15 @@ Events: one per transition, consumed by the gateway and pushed to the UI over a 
 | **D5** | Mini triage pilot (3–5 volunteers × 5 alerts, counterbalanced) | `docs/pitch-facts.md` with sources; deck numbers | Polish, record backup video | Feature freeze at noon; rehearse 3× |
 | D6–7 (if available) | More scenarios/typologies | Prompt tuning on failures | DRUNIX spike if access arrives; Caliper run | |
 
+### Status (2026-11-29)
+- **D0 done:** contracts, crypto vectors, scenario.
+- **D1 done:** data generator, 5 tools, pro-rata taint, model planner, ledger engine, mock gateway, chaincode wrapper.
+- **D2 done:**
+  - 6 more tools (similar_cases, playbook, hold_calculator, signal_lookup, device_links, inflow_pattern), 150 past cases, playbooks;
+  - risk score, renderer, verifier, model + template narrative, fault injection, auto-signal;
+  - FastAPI layer and the UI (queue, case view with graph, narrative and actions; counterparty inbox; live ledger feed).
+- **Not done yet:** real Fabric network on WSL2 (D4), evals and pitch (D4–D5), UI polish (D3).
+
 ### In scope for this deadline
 Bank-partitioned data · auto-signal at the threshold · numbers-by-reference + verifier + fault-inject · pro-rata partial hold · directed signals via implicit collections (with salted values) · state-based endorsement for hold ack (on Fabric; the mock emulates it) · Merkle evidence anchor · replay mode · red team · mini triage pilot.
 

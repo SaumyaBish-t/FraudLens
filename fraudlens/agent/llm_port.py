@@ -64,19 +64,24 @@ class OpenAICompatProvider:
     """Any OpenAI-compatible chat-completions endpoint."""
 
     def __init__(self, name: str, base_url: str, api_key: str, model: str, timeout_s: float = 30.0,
-                 http_client: Any | None = None):
+                 http_client: Any | None = None, reasoning_effort: str | None = None):
         from openai import OpenAI
 
         self.name = name
         self.model = model
+        self.reasoning_effort = reasoning_effort  # for reasoning models (e.g. gpt-oss): low | medium | high
         self._client = OpenAI(base_url=base_url, api_key=api_key, timeout=timeout_s, max_retries=0,
                               http_client=http_client)
 
     def complete(self, messages: list[Message], *, max_tokens: int, temperature: float) -> LLMResponse:
         t = time.perf_counter()
+        extra = {"reasoning_effort": self.reasoning_effort} if self.reasoning_effort else None
         r = self._client.chat.completions.create(model=self.model, messages=messages, max_tokens=max_tokens,
-                                                 temperature=temperature)
+                                                 temperature=temperature, extra_body=extra)
         text = (r.choices[0].message.content or "") if r.choices else ""
+        if not text.strip():
+            finish = r.choices[0].finish_reason if r.choices else "none"
+            raise RuntimeError(f"empty completion (finish_reason={finish}); raise LLM_MAX_TOKENS or lower LLM_REASONING_EFFORT")
         usage = r.usage
         return LLMResponse(text=text, provider=self.name, model=self.model,
                            prompt_tokens=getattr(usage, "prompt_tokens", 0) or 0,
@@ -111,7 +116,7 @@ class LLM:
     providers: list[Provider]
     cache: ReplayCache | None = None
     mode: Mode = "live"
-    max_tokens: int = 1200
+    max_tokens: int = 4096
     temperature: float = 0.0
     log: list[CallLog] = field(default_factory=list)
 
@@ -171,18 +176,20 @@ def from_env(env: dict[str, str] | None = None) -> LLM:
         except ImportError:
             pass
         env = dict(os.environ)
-    timeout = float(env.get("LLM_TIMEOUT_S", "30"))
+    timeout = float(env.get("LLM_TIMEOUT_S", "60"))
+    effort = env.get("LLM_REASONING_EFFORT") or None
     providers: list[Provider] = []
     for name in [p.strip() for p in env.get("LLM_PROVIDER_ORDER", "nim,cloudflare,replay").split(",") if p.strip()]:
         if name == "nim" and env.get("NIM_API_KEY") and env.get("NIM_MODEL"):
             providers.append(OpenAICompatProvider("nim", env.get("NIM_BASE_URL", "https://integrate.api.nvidia.com/v1"),
-                                                  env["NIM_API_KEY"], env["NIM_MODEL"], timeout))
+                                                  env["NIM_API_KEY"], env["NIM_MODEL"], timeout, reasoning_effort=effort))
         elif name == "cloudflare" and env.get("CLOUDFLARE_API_TOKEN") and env.get("CLOUDFLARE_MODEL"):
             base = _expand(env.get("CLOUDFLARE_BASE_URL", ""), env) or (
                 f"https://api.cloudflare.com/client/v4/accounts/{env.get('CLOUDFLARE_ACCOUNT_ID', '')}/ai/v1")
             providers.append(OpenAICompatProvider("cloudflare", base, env["CLOUDFLARE_API_TOKEN"], env["CLOUDFLARE_MODEL"],
-                                                  timeout))
+                                                  timeout, reasoning_effort=effort))
     mode = env.get("DEMO_MODE", "live")
     if mode not in ("live", "record", "replay"):
         raise ValueError(f"DEMO_MODE must be live|record|replay, got {mode!r}")
-    return LLM(providers=providers, cache=ReplayCache(env.get("REPLAY_CACHE_DIR", "demo/replay_cache")), mode=mode)  # type: ignore[arg-type]
+    return LLM(providers=providers, cache=ReplayCache(env.get("REPLAY_CACHE_DIR", "demo/replay_cache")), mode=mode,  # type: ignore[arg-type]
+               max_tokens=int(env.get("LLM_MAX_TOKENS", "4096")))

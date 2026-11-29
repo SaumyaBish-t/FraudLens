@@ -1,4 +1,4 @@
-# FraudLens contracts (v0.1.0, frozen on D0)
+# FraudLens contracts (v0.2.0; v0.1.0 frozen on D0, extended on D2)
 
 These are the interfaces the three tracks build against. **Changing one needs a short team agreement**, an update on both language sides, and green tests on both sides.
 
@@ -49,8 +49,23 @@ All read-only, scoped to one bank (`bank_scope`). Each call returns a `ToolResul
 | `trace_funds` | `TraceResult` | pro-rata taint per hop; `truncated_reason = bank_boundary` + `exits_to_bank` when the trail leaves this bank |
 | `similar_cases` | `SimilarCasesResult` | stable IDs `C-0001` |
 | `playbook` | `PlaybookResult` | stable IDs `PB-<TYPOLOGY>-NN`, numeric `thresholds` for typology entailment |
-| `hold_calculator` | `HoldCalculation` | `hold = min(traced, balance)`, `innocent = balance − hold` |
-| `signal_lookup` | `SignalLookupResult` | cross-bank signals visible to this bank |
+| `hold_calculator` | `HoldCalculation` | args `account`, `from_txn_id?`; residual pro-rata taint in the account. `hold = min(traced, balance)`, `innocent = balance − hold` |
+| `signal_lookup` | `SignalLookupResult` | fingerprint of the account, looked up on the ledger (recorded) |
+| `device_links` (v0.2) | `DeviceLinksResult` | other accounts of this bank on the same device |
+| `inflow_pattern` (v0.2) | `InflowPatternResult` | inflow count, senders, count within 10% below ₹50,000 |
+
+v0.2 also adds `root_txn_id` and `root_ts` to `TraceResult`. `similar_cases` takes `account` and `k`; the feature vector is computed by code (`fraudlens/scoring/features.py`), never by the model.
+
+**Typology entailment** (`fraudlens/verifier/entailment.py`, thresholds from `fraudlens/retrieval/playbooks.yaml`):
+
+| Typology | Tool | Rule |
+|---|---|---|
+| FANOUT | fanout_check | at least 5 distinct recipients, window ≤ 60 min |
+| DORMANT_INFLOW | dormant_inflow_check | 30+ days quiet (or none) and at least 20x the daily baseline |
+| RAPID_PASS_THROUGH | trace_funds | at least 80% of the root left within 15 min |
+| CIRCULAR_FLOW | trace_funds | a path returns to the root (3+ hops) |
+| STRUCTURING | inflow_pattern | 5 or more near-threshold inflows |
+| MULE_RING_SHARED_DEVICE | device_links | at least 2 other accounts share a device |
 
 `ToolResult` parses `data` with the model for `tool`; a mismatch is a validation error.
 
@@ -118,8 +133,9 @@ hold:  REQUESTED ─AckHold(holder)→ ACKED ─ReleaseHold(both)→ RELEASED
 | requestHold | `POST /holds` |
 | ackHold / rejectHold / approveRelease | `POST /holds/:hold_id/ack`, `/reject`, `/release` |
 | getHold | `GET /holds/:hold_id` |
+| listHolds | `GET /holds?msp=<MSP>` (holds where the org is requester or holder) |
 | expireHold / flagMissedDeadline (keeper) | `POST /holds/:hold_id/expire`, `/flag-missed` |
-| events | `GET /events`: Server-Sent Events stream of `LedgerEvent` (use `EventSource` in the UI) |
+| events | `GET /events`: Server-Sent Events stream of `LedgerEvent` (use `EventSource` in the UI); the last 100 events are replayed on connect |
 | health | `GET /health` |
 
 Errors: `{error, message}` with 400 `BAD_REQUEST`, 401 missing/unknown identity, 403 `FORBIDDEN`, 404 `NOT_FOUND`, 409 `BAD_STATE`.

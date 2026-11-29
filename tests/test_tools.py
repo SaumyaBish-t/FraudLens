@@ -123,6 +123,15 @@ def test_as_of_hides_the_future(small_world):
 # ---------------------------------------------------------------- other banks
 
 
+def test_trace_before_any_outflow_has_no_paths(small_world):
+    s = story(small_world)
+    mule = s["mules"][0]
+    incoming = next(t for t in small_world.txns if t.from_account == s["receiving"] and t.to_account == mule)
+    tr = run(small_world, "CoopBank", incoming.ts + timedelta(seconds=30), "trace_funds", account=mule,
+             from_txn_id=incoming.txn_id).data
+    assert tr.paths == [] and tr.total_traced_paise == 0 and tr.root_tainted_paise == incoming.amount_paise
+
+
 def test_victim_bank_trace_starts_with_outflow(small_world):
     s = story(small_world)
     t0 = small_world.by_id[s["step0_txn_id"]]

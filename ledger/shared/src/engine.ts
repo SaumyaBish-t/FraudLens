@@ -374,6 +374,12 @@ export class LedgerEngine {
     return (await this.kv.range(`evt:${case_id}:`)).map((r) => JSON.parse(r) as LedgerEvent);
   }
 
+  /** Holds where ``msp`` is the requesting or the holding bank (newest first). */
+  async listHolds(msp: string): Promise<HoldRequest[]> {
+    const all = (await this.kv.range("hold:")).map((r) => JSON.parse(r) as HoldRequest);
+    return all.filter((h) => h.requesting_msp === msp || h.holding_msp === msp).reverse();
+  }
+
   /** Holds the keeper must act on at ``now``. */
   async dueTimers(now: Date): Promise<Array<{ hold_id: string; action: "flagMissedDeadline" | "expireHold" }>> {
     const out: Array<{ hold_id: string; action: "flagMissedDeadline" | "expireHold" }> = [];

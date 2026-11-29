@@ -1,7 +1,7 @@
 // Mirror of fraudlens/contracts/*.py (frozen on D0). Change both sides together; see docs/contracts.md.
 // String-literal unions instead of `enum` so files run under `node --experimental-strip-types`.
 
-export const CONTRACTS_VERSION = "0.1.0";
+export const CONTRACTS_VERSION = "0.2.0";
 
 // ------------------------------------------------------------------ primitives
 
@@ -172,6 +172,7 @@ export const REST_ROUTES = {
   expireHold: "POST /holds/:hold_id/expire",
   flagMissedDeadline: "POST /holds/:hold_id/flag-missed",
   getHold: "GET /holds/:hold_id",
+  listHolds: "GET /holds?msp=<MSP> (holds where the org is requester or holder)",
   events: "GET /events (Server-Sent Events stream of LedgerEvent)",
   health: "GET /health",
 } as const;

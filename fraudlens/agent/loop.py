@@ -32,6 +32,7 @@ class AgentRun:
     llm_calls: list[CallLog]
     skipped: list[ToolCall] = field(default_factory=list)  # dropped by budget or as duplicates
     elapsed_ms: int = 0
+    runner: ToolRunner | None = None  # kept so the pipeline can add evidence calls
 
     @property
     def used_default_plan(self) -> bool:
@@ -39,13 +40,13 @@ class AgentRun:
 
 
 def investigate_tools(store: Store, alert_id: str, llm: LLM, budget: Budget | None = None,
-                      bank_id: str | None = None) -> AgentRun:
+                      bank_id: str | None = None, ledger=None) -> AgentRun:
     budget = budget or Budget()
     t0 = time.perf_counter()
     n_logged = len(llm.log)
     raw = store.alert_by_id[alert_id]
     bank = BankId(bank_id or raw["bank_id"])
-    runner = ToolRunner(store, bank, parse_ts(raw["triggered_at"]), alert_id)
+    runner = ToolRunner(store, bank, parse_ts(raw["triggered_at"]), alert_id, ledger=ledger)
     first = runner.call(ToolCall(tool=ToolName.GET_ALERT, args={"alert_id": alert_id}))
     if isinstance(first, ToolCallError):
         raise PermissionError(first.message)
@@ -63,4 +64,5 @@ def investigate_tools(store: Store, alert_id: str, llm: LLM, budget: Budget | No
         seen.add(sig)
         runner.call(call)
     return AgentRun(alert=alert, outcome=outcome, results=list(runner.results), errors=list(runner.errors),
-                    llm_calls=list(llm.log[n_logged:]), skipped=skipped, elapsed_ms=int((time.perf_counter() - t0) * 1000))
+                    llm_calls=list(llm.log[n_logged:]), skipped=skipped, elapsed_ms=int((time.perf_counter() - t0) * 1000),
+                    runner=runner)

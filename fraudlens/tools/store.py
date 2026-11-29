@@ -87,6 +87,13 @@ class Store:
         self.alerts: list[dict[str, Any]] = json.loads((self.dir / "alerts.json").read_text(encoding="utf-8"))
         self.labels: list[dict[str, Any]] = json.loads((self.dir / "labels.json").read_text(encoding="utf-8"))
         self.alert_by_id = {a["alert_id"]: a for a in self.alerts}
+        cases_path = self.dir / "cases.json"
+        self.cases: list[dict[str, Any]] = json.loads(cases_path.read_text(encoding="utf-8")) if cases_path.exists() else []
+        self.case_by_id = {c["case_id"]: c for c in self.cases}
+        self.device_index: dict[str, list[str]] = {}
+        for acc in self.accounts.values():
+            for d in acc.devices:
+                self.device_index.setdefault(d, []).append(acc.account)
 
     # ------------------------------------------------------------ queries
 

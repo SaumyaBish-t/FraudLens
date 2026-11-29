@@ -12,10 +12,16 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="fraudlens")
     sub = parser.add_subparsers(dest="cmd")
     sub.add_parser("version", help="print contracts version")
-    inv = sub.add_parser("investigate", help="plan + run tools for an alert (narrative and verifier arrive on D2)")
+    inv = sub.add_parser("investigate", help="investigate an alert: tools, risk score, verified narrative, recommended action")
     inv.add_argument("alert_id")
     inv.add_argument("--data", default="data/rs5_8cr")
-    inv.add_argument("--json", action="store_true", help="print full tool results as JSON")
+    inv.add_argument("--json", action="store_true", help="print the full InvestigationResult as JSON")
+    inv.add_argument("--fault", action="store_true", help="demo: inject one wrong number for the verifier to catch")
+    inv.add_argument("--template", action="store_true", help="use the deterministic narrative (no model)")
+    inv.add_argument("--no-ledger", action="store_true", help="do not use the ledger gateway even if it is running")
+    srv = sub.add_parser("serve", help="run the API for the analyst UI")
+    srv.add_argument("--data", default="data/rs5_8cr")
+    srv.add_argument("--port", type=int, default=8000)
     gen = sub.add_parser("generate", help="generate synthetic data (D1, owner: P1)")
     gen.add_argument("--scenario", default="fraudlens/datagen/scenarios/rs5_8cr.yaml")
     gen.add_argument("--seed", type=int, default=42)
@@ -32,52 +38,61 @@ def main() -> None:
         print("story alerts:", json.dumps(meta["story"]["alerts"]))
     elif args.cmd == "investigate":
         _investigate(args)
+    elif args.cmd == "serve":
+        import os
+
+        import uvicorn
+
+        os.environ.setdefault("FRAUDLENS_DATA", args.data)
+        uvicorn.run("fraudlens.api.app:app", host="127.0.0.1", port=args.port)
     elif args.cmd is None:
         parser.print_help()
     else:
         raise SystemExit(f"'{args.cmd}' is not implemented yet (see PLAN.md section 5)")
 
 
-def _rupees(paise: int) -> str:
-    r, p = divmod(int(paise), 100)
-    s = str(r)
-    if len(s) > 3:  # Indian grouping: 12,34,56,789
-        head, tail = s[:-3], s[-3:]
-        head = ",".join([head[max(0, i - 2):i] for i in range(len(head), 0, -2)][::-1])
-        s = f"{head},{tail}"
-    return f"₹{s}.{p:02d}"
-
-
 def _investigate(args) -> None:
+    from .agent.investigate import investigate
     from .agent.llm_port import from_env
-    from .agent.loop import investigate_tools
+    from .fmt import rupees
+    from .ledger_client import LedgerClient
     from .tools import Store
 
     store = Store(args.data)
     llm = from_env()
-    run = investigate_tools(store, args.alert_id, llm)
-    a = run.alert
-    print(f"{a.alert_id}  {a.bank_id.value}  {a.account}  {a.rule_id}  {a.rule_name}")
-    print(f"plan: {'DEFAULT' if run.used_default_plan else 'model'} (attempts={run.outcome.attempts}) "
-          f"llm={[(c.provider, c.ok) for c in run.llm_calls]}")
-    for e in run.outcome.errors:
-        print(f"  planner note: {e[:160]}")
-    for r in run.results:
-        d = r.data.model_dump(mode="json")
-        if args.json:
-            print(f"{r.call_id} {r.tool.value} {json.dumps(d, ensure_ascii=False)}")
-            continue
-        summary = {k: v for k, v in d.items() if not isinstance(v, (list, dict))}
-        for k, v in list(summary.items()):
-            if k.endswith("_paise") and isinstance(v, int):
-                summary[k] = _rupees(v)
-        if "paths" in d:
-            summary["paths"] = len(d["paths"])
-            summary["exits"] = sorted({p["exits_to_bank"] for p in d["paths"] if p["exits_to_bank"]})
-        print(f"{r.call_id} {r.tool.value}: {json.dumps(summary, ensure_ascii=False)}")
-    for e in run.errors:
-        print(f"ERR {e.call.tool.value}: {e.message}")
-    print(f"done in {run.elapsed_ms} ms (narrative + verifier: D2)")
+    ledger = None
+    if not args.no_ledger:
+        lc = LedgerClient()
+        ledger = lc if lc.health() else None
+    b = investigate(store, args.alert_id, llm, ledger=ledger, fault_inject=args.fault or None,
+                    use_model_narrative=not args.template)
+    r = b.result
+    if args.json:
+        print(json.dumps({"result": r.model_dump(mode="json"), "extras": b.extras()}, ensure_ascii=False, indent=1))
+        return
+    print(f"{r.alert_id}  {r.bank_id.value}  risk {r.risk_score:.2f} ({r.risk_level.value})  "
+          f"typologies: {', '.join(t.value for t in r.typologies) or 'none'}")
+    print(f"plan: {'default' if r.used_default_plan else 'model'} | narrative: {b.narrator_source} | "
+          f"ledger: {'on' if ledger else 'off'} | tools: {len(r.tool_calls)}")
+    rk = b.risk
+    print(f"score = rules {rk.rule_score} x discount {rk.benign_discount} + cases {rk.case_score} + signal {rk.signal_bonus}")
+    if b.fault_claim_id:
+        bad = next(v for v in b.first_attempt if v.claim_id == b.fault_claim_id)
+        print(f"FAULT INJECTED in {bad.claim_id}: '{bad.rendered}'  -> verifier: {'; '.join(bad.verdict.messages)}")
+    v = r.verifier
+    print(f"verifier: first pass {v.first_pass_rate:.0%}, final {v.final_pass_rate:.0%} (attempts {v.attempts})")
+    for c in r.claims:
+        mark = "OK " if c.verified else "?? "
+        print(f"  {mark}{c.claim.id} [{','.join(c.claim.refs)}] {c.rendered_text}")
+    a = r.recommended_action
+    print(f"action: {a.type.value}")
+    for h in a.holds:
+        print(f"  hold {h.account} @ {h.bank_id.value}: {rupees(h.hold_amount_paise)} (from {h.source_call_id})")
+    for s_ in b.signals_sent:
+        print(f"  signal -> {s_.target_bank} for {s_.account}: {s_.signal_id or s_.error}")
+    for e in b.narrator_errors:
+        print(f"  narrator note: {e[:160]}")
+    print(f"evidence merkle root {r.manifest.evidence_merkle_root[:16]}...  ({len(b.evidence_items)} leaves)")
 
 
 if __name__ == "__main__":

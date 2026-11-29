@@ -1,0 +1,57 @@
+# Investigation playbooks (synthetic, written for FraudLens). Stable IDs PB-<TYPOLOGY>-NN.
+# `thresholds` are used by the verifier's typology-entailment check: a typology claim passes
+# only if a cited tool output meets the thresholds of that typology's primary rule (first entry).
+FANOUT:
+  - id: PB-FANOUT-01
+    title: Rapid fan-out after a large inflow
+    text: >-
+      Flag when an account sends money to 5 or more distinct recipients within 30 minutes,
+      especially right after a single large inflow. Check whether recipients are new payees.
+    thresholds: { min_distinct_recipients: 5, max_window_min: 60 }
+  - id: PB-FANOUT-02
+    title: Distinguish payroll from mule fan-out
+    text: >-
+      Employer accounts with a monthly payroll history fan out to many staff at once. Compare with
+      the account's own history and the kind of account (business vs savings) before escalating.
+    thresholds: {}
+DORMANT_INFLOW:
+  - id: PB-DORMANT_INFLOW-01
+    title: Large inflow into a dormant account
+    text: >-
+      Flag when an account with no activity for 30+ days receives an inflow 20x or more above its
+      own daily average. Dormant accounts are often rented out as mules.
+    thresholds: { min_days_since_prior_activity: 30, min_ratio_to_baseline: 20 }
+RAPID_PASS_THROUGH:
+  - id: PB-RAPID_PASS_THROUGH-01
+    title: Funds passed through within minutes
+    text: >-
+      Flag when 80% or more of an inflow leaves the account within 15 minutes. Trace where it went
+      and alert the receiving banks early: dispersion windows are short.
+    thresholds: { min_traced_share: 0.8, max_first_hop_min: 15 }
+CIRCULAR_FLOW:
+  - id: PB-CIRCULAR_FLOW-01
+    title: Circular flow returning to origin
+    text: >-
+      Funds that return to the originating account through 2 or more intermediaries within hours
+      suggest layering or fake turnover. Requires cross-bank visibility to confirm.
+    thresholds: { min_cycle_len: 3 }
+STRUCTURING:
+  - id: PB-STRUCTURING-01
+    title: Repeated deposits just under a reporting threshold
+    text: >-
+      Five or more inflows each within 10% below ₹50,000 in 24 hours from several senders indicate
+      structuring to avoid scrutiny.
+    thresholds: { min_near_threshold_count: 5, threshold_paise: 5000000 }
+MULE_RING_SHARED_DEVICE:
+  - id: PB-MULE_RING_SHARED_DEVICE-01
+    title: Accounts sharing a device
+    text: >-
+      Two or more other accounts of the same bank operated from the same device, moving funds
+      onward quickly, indicate a mule ring run by one handler.
+    thresholds: { min_shared_accounts: 2 }
+  - id: PB-MULE_RING_SHARED_DEVICE-02
+    title: Proportional holds on mule accounts
+    text: >-
+      Hold only the traced amount on each mule account and leave the rest usable: some mules are
+      recruited customers with their own salary in the account.
+    thresholds: {}
