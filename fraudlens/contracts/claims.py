@@ -8,8 +8,8 @@ Claim text is a template. Values come only from placeholders::
     {{t5.paths.0.hops.1.to_account}} -> list indices are plain integers
 
 The renderer formats fields ending in ``_paise`` as rupees (₹12,34,567.00). In strict
-mode the verifier fails any claim whose text contains a digit, ``₹`` or ``%`` outside a
-placeholder (account tokens contain digits, so they must be placeholders too).
+mode a number written as text passes only if it equals a value in the cited tool outputs
+(see fraudlens/verifier/verify.py:unverified_literals); placeholders remain preferred.
 """
 
 from __future__ import annotations

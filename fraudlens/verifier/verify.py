@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from fraudlens.contracts.claims import (
@@ -68,10 +69,13 @@ def verify(out: AgentOutput, results: list[ToolResult], case_ids: set[str], hold
         if errs:
             failed.append(VerifierCheck.PLACEHOLDERS_RESOLVE)
             msgs.extend(errs)
-        # 3b. strict: numbers only via placeholders
-        if strict and LITERAL_NUMBER_RE.search(strip_placeholders(c.text)):
-            failed.append(VerifierCheck.NO_LITERAL_NUMBERS)
-            msgs.append("number written as text instead of a {{tN.field}} placeholder")
+        # 3b. strict: a number written as text must equal a value in the outputs this claim cites
+        if strict:
+            cited = [by_id[r] for r in c.refs if r in by_id]
+            bad_nums = unverified_literals(strip_placeholders(c.text), cited)
+            if bad_nums:
+                failed.append(VerifierCheck.NO_LITERAL_NUMBERS)
+                msgs.append(f"number(s) {', '.join(bad_nums)} not found in the cited tool output; use a {{{{tN.field}}}} placeholder")
         # 4. typology entailment
         if c.kind is ClaimKind.TYPOLOGY and c.typology is not None:
             cited = [by_id[r] for r in c.refs if r in by_id]
@@ -96,6 +100,60 @@ def verify(out: AgentOutput, results: list[ToolResult], case_ids: set[str], hold
         out_list.append(VerifiedClaim(c.id, rendered, ClaimVerdict(claim_id=c.id, passed=not failed,
                                                                    failed_checks=failed, messages=msgs)))
     return out_list
+
+
+_RUPEE_RE = re.compile(r"₹\s?([0-9][0-9,]*(?:\.[0-9]+)?)")
+_NUM_RE = re.compile(r"(?<![A-Za-z_])([0-9][0-9,]*(?:\.[0-9]+)?)(\s?%)?")
+
+
+def _cited_values(results: list[ToolResult]) -> tuple[set[str], set[int], list[float]]:
+    """Strings, paise amounts and plain numbers present in the cited tool outputs."""
+    strings: set[str] = set()
+    paise: set[int] = set()
+    nums: list[float] = []
+
+    def walk(v, key: str = "") -> None:
+        if isinstance(v, dict):
+            for k, x in v.items():
+                walk(x, k)
+        elif isinstance(v, list):
+            for x in v:
+                walk(x, key)
+        elif isinstance(v, bool) or v is None:
+            return
+        elif isinstance(v, (int, float)):
+            nums.append(float(v))
+            if key.endswith("_paise"):
+                paise.add(int(v))
+            if key in ("share", "similarity", "traced_share"):
+                nums.append(round(float(v) * 100, 2))
+        elif isinstance(v, str):
+            if any(ch.isdigit() for ch in v):
+                strings.add(v)
+
+    for r in results:
+        walk(r.data.model_dump(mode="json"))
+    return strings, paise, nums
+
+
+def unverified_literals(text: str, cited: list[ToolResult]) -> list[str]:
+    """Numbers in claim text that do not match any value in the cited outputs."""
+    if not LITERAL_NUMBER_RE.search(text):
+        return []
+    strings, paise, nums = _cited_values(cited)
+    for s in sorted(strings, key=len, reverse=True):  # account tokens, txn ids, dates quoted verbatim
+        text = text.replace(s, " ")
+    bad: list[str] = []
+    for m in _RUPEE_RE.finditer(text):
+        amount = round(float(m.group(1).replace(",", "")) * 100)
+        if amount not in paise and not any(abs(amount - p) < 100 for p in paise):  # allow whole-rupee rounding
+            bad.append(m.group(0).strip())
+    text = _RUPEE_RE.sub(" ", text)
+    for m in _NUM_RE.finditer(text):
+        n = float(m.group(1).replace(",", ""))
+        if not any(abs(n - x) < 0.005 for x in nums):
+            bad.append(m.group(0).strip())
+    return bad
 
 
 def pass_rate(vs: list[VerifiedClaim]) -> float:

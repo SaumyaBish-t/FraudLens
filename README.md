@@ -51,6 +51,30 @@ cd ui; npm install; npm run dev
 3. Switch to **Co-op Bank** → **Hold requests** and **Acknowledge**.
 4. Tick **Inject a wrong number** on a case to show the verifier catching it.
 
+### Presenting (offline, instant)
+
+The repo ships a recorded cache of the demo's model calls (`demo/replay_cache/`). On demo day:
+
+```powershell
+cd ledger; npm run gateway:reset; npm run gateway
+```
+
+```powershell
+uv run fraudlens serve --replay
+```
+
+```powershell
+cd ui; npm run dev
+```
+
+In replay mode every model answer comes from the cache: no network, under a second per investigation. Follow the demo order (Bank B first, then Co-op Bank) so prompts match the recording. If an answer is missing from the cache, the deterministic template narrative is used. To re-record after changing prompts, tools or data:
+
+```powershell
+uv run fraudlens record-demo
+```
+
+That needs live keys in `.env`. The full flow covers request, acknowledge (the holding bank holds min(requested, balance)), dual release and the per-case ledger timeline on the case view.
+
 The model narrative uses NIM or Cloudflare from `.env`. For reasoning models such as `gpt-oss`, set `LLM_REASONING_EFFORT=low` and `LLM_MAX_TOKENS=4096`, otherwise answers can come back empty and the deterministic template narrative is used instead. For a fast, offline demo, run once with `DEMO_MODE=record`, then use `DEMO_MODE=replay`.
 
 ## CLI (D1/D2)

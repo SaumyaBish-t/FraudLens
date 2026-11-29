@@ -131,3 +131,30 @@ class LedgerClient:
 
     def history(self, case_id: str) -> list:
         return self._call("GET", f"/cases/{case_id}/history", "RegulatorMSP", "analyst:reader")
+
+
+class MemorySignalLedger:
+    """In-process stand-in for the gateway's signal routes (share + lookup only).
+
+    Used by ``fraudlens record-demo`` so the demo cache can be recorded without the Node gateway.
+    Same visibility rule as the real ledger: a signal is readable only by its target bank.
+    """
+
+    base_url = "memory://"
+
+    def __init__(self) -> None:
+        self._rows: list[dict[str, Any]] = []
+
+    def health(self) -> bool:
+        return True
+
+    def share_signal(self, bank, actor, target_bank, fp: str, typology: str, score_band: str) -> dict:
+        sid = f"S-{len(self._rows) + 1:012x}"
+        self._rows.append({"signal_id": sid, "fingerprint": fp, "epoch": epoch(), "typology": typology,
+                           "score_band": score_band, "source_msp": msp_of(BankId(bank)),
+                           "target_msp": msp_of(BankId(target_bank)), "actor": actor, "ts": "2026-12-01T10:05:00Z"})
+        return {"signal_id": sid}
+
+    def lookup_signal(self, bank, actor, fp: str) -> dict:
+        msp = msp_of(BankId(bank))
+        return {"signals": [r for r in self._rows if r["fingerprint"] == fp and r["target_msp"] == msp]}

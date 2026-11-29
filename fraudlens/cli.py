@@ -19,9 +19,12 @@ def main() -> None:
     inv.add_argument("--fault", action="store_true", help="demo: inject one wrong number for the verifier to catch")
     inv.add_argument("--template", action="store_true", help="use the deterministic narrative (no model)")
     inv.add_argument("--no-ledger", action="store_true", help="do not use the ledger gateway even if it is running")
+    rec = sub.add_parser("record-demo", help="run the story alerts with the live model and fill the replay cache")
+    rec.add_argument("--data", default="data/rs5_8cr")
     srv = sub.add_parser("serve", help="run the API for the analyst UI")
     srv.add_argument("--data", default="data/rs5_8cr")
     srv.add_argument("--port", type=int, default=8000)
+    srv.add_argument("--replay", action="store_true", help="offline demo: serve model answers from the replay cache only")
     gen = sub.add_parser("generate", help="generate synthetic data (D1, owner: P1)")
     gen.add_argument("--scenario", default="fraudlens/datagen/scenarios/rs5_8cr.yaml")
     gen.add_argument("--seed", type=int, default=42)
@@ -38,17 +41,53 @@ def main() -> None:
         print("story alerts:", json.dumps(meta["story"]["alerts"]))
     elif args.cmd == "investigate":
         _investigate(args)
+    elif args.cmd == "record-demo":
+        _record_demo(args)
     elif args.cmd == "serve":
         import os
 
         import uvicorn
 
         os.environ.setdefault("FRAUDLENS_DATA", args.data)
+        if args.replay:  # offline demo: answer every model call from demo/replay_cache, never touch the network
+            os.environ["DEMO_MODE"] = "replay"
+            os.environ["LLM_PROVIDER_ORDER"] = "replay"
+            print("replay mode: model answers come from demo/replay_cache (record with: uv run fraudlens record-demo)")
         uvicorn.run("fraudlens.api.app:app", host="127.0.0.1", port=args.port)
     elif args.cmd is None:
         parser.print_help()
     else:
         raise SystemExit(f"'{args.cmd}' is not implemented yet (see PLAN.md section 5)")
+
+
+DEMO_ORDER = ["step1", "mule_layer", "step0"]  # Bank B first: its auto-signals reach Co-op Bank before Co-op investigates
+
+
+def _record_demo(args) -> None:
+    """Record every model call the demo makes, so DEMO_MODE=replay runs offline and instantly."""
+    import os
+
+    from .agent.investigate import investigate
+    from .agent.llm_port import from_env
+    from .ledger_client import MemorySignalLedger
+    from .tools import Store
+
+    os.environ["DEMO_MODE"] = "record"
+    store = Store(args.data)
+    llm = from_env()
+    if not llm.providers:
+        raise SystemExit("record-demo needs a live provider (NIM or Cloudflare keys in .env)")
+    ledger = MemorySignalLedger()  # same signal visibility as the gateway, so prompts match the live demo
+    ids = store.meta["story"]["alerts"]
+    for key in DEMO_ORDER:
+        for fault in (False, True):
+            b = investigate(store, ids[key], llm, ledger=ledger, fault_inject=fault, auto_signal="threshold")
+            ok = [c for c in b.run.llm_calls if c.ok and c.provider != "replay"]
+            print(f"{ids[key]} ({key}) fault={fault}: plan={'default' if b.result.used_default_plan else 'model'} "
+                  f"narrative={b.narrator_source} verified={b.result.verifier.final_pass_rate:.0%} "
+                  f"model calls recorded={len(ok)}")
+    n = len(list(llm.cache.dir.glob("*.json"))) if llm.cache else 0
+    print(f"replay cache: {n} entries in {llm.cache.dir if llm.cache else '-'}. Present with DEMO_MODE=replay.")
 
 
 def _investigate(args) -> None:

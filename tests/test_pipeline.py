@@ -105,6 +105,27 @@ def test_verifier_catches_each_failure(story_bundle, small_world):
     assert v["c5"].passed
 
 
+def test_literal_numbers_must_match_cited_output(story_bundle, small_world):
+    calls = {r.tool.value: r.call_id for r in story_bundle.result.tool_calls}
+    fan, dor = calls["fanout_check"], calls["dormant_inflow_check"]
+    v = _verify(story_bundle, small_world, [
+        Claim(id="c1", kind=ClaimKind.CONTEXT, text="ACC_3157 got a large inflow in the last 24 hours", refs=[dor]),
+        Claim(id="c2", kind=ClaimKind.CONTEXT, text="It sent ₹5,80,00,000.00 in a 30-minute window", refs=[fan]),
+        Claim(id="c3", kind=ClaimKind.CONTEXT, text="It sent ₹4,20,00,000 out", refs=[fan]),
+        Claim(id="c4", kind=ClaimKind.CONTEXT, text="It reached 12 accounts", refs=[fan]),
+        Claim(id="c5", kind=ClaimKind.CONTEXT, text="Quiet for 24 hours", refs=[fan]),  # 24 is not in the cited output
+    ])
+    acct = story_bundle.run.alert.account
+    if acct != "ACC_3157":  # small world numbering differs: c1 mentions a token that is not cited
+        assert VerifierCheck.NO_LITERAL_NUMBERS in v["c1"].failed_checks
+    else:
+        assert v["c1"].passed
+    assert v["c2"].passed
+    assert VerifierCheck.NO_LITERAL_NUMBERS in v["c3"].failed_checks
+    assert VerifierCheck.NO_LITERAL_NUMBERS in v["c4"].failed_checks
+    assert VerifierCheck.NO_LITERAL_NUMBERS in v["c5"].failed_checks
+
+
 def test_verifier_hold_amount_must_match(story_bundle, small_world):
     calls = {r.tool.value: r.call_id for r in story_bundle.result.tool_calls}
     fan = calls["fanout_check"]

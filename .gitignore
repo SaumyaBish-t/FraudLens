@@ -13,10 +13,11 @@ __pycache__/
 # node
 node_modules/
 dist/
+.vite/
 
 # generated data and caches
 data/
-demo/replay_cache/
+# demo/replay_cache/ is committed on purpose: synthetic prompts + answers for the offline demo
 evals/reports/*.json
 !evals/reports/.gitkeep
 

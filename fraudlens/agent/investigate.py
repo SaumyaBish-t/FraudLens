@@ -246,7 +246,8 @@ def auto_signal_next_hops(store: Store, ledger, bank: BankId, result: Investigat
     """Information-only signals (fingerprint + typology + score band) to banks the trail exits to."""
     from fraudlens.ledger_client import LedgerRejected, LedgerUnavailable, account_fingerprint
 
-    typology = result.typologies[0].value if result.typologies else "RAPID_PASS_THROUGH"
+    fired = [t.value for t in result.typologies]
+    typology = max(fired, key=lambda t: (risk_mod.WEIGHTS.get(t, 0), t)) if fired else "RAPID_PASS_THROUGH"
     band = score_band_for(risk.score).value
     sent = []
     for h in result.recommended_action.holds:

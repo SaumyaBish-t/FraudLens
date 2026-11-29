@@ -52,6 +52,7 @@ class State:
     ledger: Any | None
     cache: dict[tuple, InvestigationBundle] = field(default_factory=dict)
     cases: dict[str, str] = field(default_factory=dict)  # alert_id -> ledger case_id
+    hold_accounts: dict[str, str] = field(default_factory=dict)  # hold_id -> account token (requesting bank's view)
     fp_index: dict[str, dict[str, str]] = field(default_factory=dict)  # bank -> fingerprint -> account
 
     def scenario_now(self) -> datetime:
@@ -252,6 +253,7 @@ def create_app(data_dir: str | Path | None = None, llm: LLM | None = None, ledge
                             _iso(now + timedelta(minutes=HOLD_ACK_MINUTES)))
             requested.append({"hold_id": r["hold"]["hold_id"], "account": h.account, "bank": h.bank_id.value,
                               "amount_paise": h.hold_amount_paise})
+            st.hold_accounts[r["hold"]["hold_id"]] = h.account
         return {"case_id": case_id, "internal": internal, "requested": requested}
 
     @app.post("/api/decisions/escalate")
@@ -292,14 +294,28 @@ def create_app(data_dir: str | Path | None = None, llm: LLM | None = None, ledge
             raise HTTPException(404, "unknown action")
         if action == "reject" and not req.reason:
             raise HTTPException(400, "a reason is required to reject")
-        body = {"reason": req.reason} if action == "reject" else None
+        body: dict[str, Any] | None = {"reason": req.reason} if action == "reject" else None
+        if action == "ack":
+            # hold what is actually there: min(requested, current balance of the matched account)
+            h = next((x for x in ledger_call(need_ledger().list_holds, req.bank) if x["hold_id"] == req.hold_id), None)
+            if h is not None:
+                acct = st.fingerprint_owner(req.bank.value, h["account_fingerprint"])
+                if acct:
+                    bal = max(0, st.store.balance_at(acct, st.scenario_now()))
+                    held = min(h["amount_paise"], bal)
+                    if held <= 0:
+                        raise HTTPException(409, "nothing left to hold on this account; reject with a reason instead")
+                    body = {"held_amount_paise": held}
         r = ledger_call(need_ledger().hold_action, req.bank, _actor(req.bank.value, req.analyst), req.hold_id, action, body)
         return r
 
     @app.get("/api/ledger/cases/{case_id}")
     def ledger_case(case_id: str):
         led = need_ledger()
-        return {"case": ledger_call(led.get_case, case_id), "history": ledger_call(led.history, case_id)}
+        c = ledger_call(led.get_case, case_id)
+        accounts = {h["hold_id"]: st.hold_accounts.get(h["hold_id"]) for h in c.get("holds", [])}
+        alert_id = next((a for a, cid in st.cases.items() if cid == case_id), None)
+        return {"case": c, "history": ledger_call(led.history, case_id), "accounts": accounts, "alert_id": alert_id}
 
     @app.get("/api/accounts/{account}/as-of")
     def balance(account: str, ts: str):

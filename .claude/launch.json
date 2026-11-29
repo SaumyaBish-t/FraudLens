@@ -4,20 +4,49 @@
     {
       "name": "ledger-gateway",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "ledger", "run", "gateway"],
+      "runtimeArgs": [
+        "--prefix",
+        "ledger",
+        "run",
+        "gateway"
+      ],
       "port": 7070
     },
     {
       "name": "api",
       "runtimeExecutable": "uv",
-      "runtimeArgs": ["run", "fraudlens", "serve", "--port", "8000"],
+      "runtimeArgs": [
+        "run",
+        "fraudlens",
+        "serve",
+        "--port",
+        "8000"
+      ],
       "port": 8000
     },
     {
       "name": "ui",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "ui", "run", "dev"],
+      "runtimeArgs": [
+        "--prefix",
+        "ui",
+        "run",
+        "dev"
+      ],
       "port": 5173
+    },
+    {
+      "name": "api-replay",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "fraudlens",
+        "serve",
+        "--port",
+        "8000",
+        "--replay"
+      ],
+      "port": 8000
     }
   ]
 }

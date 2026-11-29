@@ -60,6 +60,11 @@ def _compact(r: ToolResult) -> dict:
                        "truncated_reason": p["truncated_reason"]} for p in d["paths"][:MAX_LIST]]
     if r.tool is ToolName.PLAYBOOK:
         d["rules"] = [{"playbook_id": x["playbook_id"], "title": x["title"]} for x in d["rules"]]
+    if r.tool is ToolName.SIGNAL_LOOKUP:
+        # drop per-run values (ids, timestamps, fingerprint) so a recorded demo replays from the cache
+        # de-duplicated too: re-running an investigation re-sends the same signal
+        uniq = sorted({(s["source_bank"], s["typology"], s["score_band"]) for s in d["signals"]})
+        d = {"signals": [{"source_bank": b, "typology": t, "score_band": sb} for b, t, sb in uniq]}
     return {"call_id": r.call_id, "tool": r.tool.value, "data": d}
 
 

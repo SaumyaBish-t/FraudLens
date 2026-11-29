@@ -129,6 +129,12 @@ class LLM:
             if hit is None:
                 raise LLMError(f"replay cache miss for {purpose} ({key[:12]})")
             return hit
+        if self.mode == "record" and self.cache is not None:
+            # first answer wins: keeps every recorded chain (plan -> narrate -> repair) consistent on replay
+            hit = self.cache.get(key)
+            if hit is not None:
+                self.log.append(CallLog(purpose, key, "replay", hit.model, True, 0))
+                return hit
         errors: list[str] = []
         for p in self.providers:
             t = time.perf_counter()

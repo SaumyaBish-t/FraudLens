@@ -54,6 +54,8 @@ class MiniLedger:
 
             raise LedgerRejected(403, {"error": "FORBIDDEN", "message": "only the holder"})
         h["state"] = {"ack": "ACKED", "reject": "REJECTED"}.get(action, h["state"])
+        if action == "ack":
+            h["held_amount_paise"] = (body or {}).get("held_amount_paise", h["amount_paise"])
         return {"hold": h}
 
     def escalate(self, bank, actor, cid, reason):
@@ -61,7 +63,7 @@ class MiniLedger:
         return {"case": self.cases[cid]}
 
     def get_case(self, cid):
-        return {"case": self.cases[cid]}
+        return {"case": self.cases[cid], "holds": [h for h in self.holds.values() if h["case_id"] == cid], "anchors": []}
 
     def history(self, cid):
         return [e for e in self.events if e[1] == cid]
@@ -119,10 +121,15 @@ def test_hold_flow_with_counterparty_ack(client):
     assert all(h["holdable_paise"] <= h["amount_paise"] for h in inbox)
     hid = inbox[0]["hold_id"]
     assert c.post("/api/holds/ack", json={"hold_id": hid, "bank": "BankB"}).status_code == 403
-    assert c.post("/api/holds/ack", json={"hold_id": hid, "bank": "CoopBank"}).json()["hold"]["state"] == "ACKED"
+    ack = c.post("/api/holds/ack", json={"hold_id": hid, "bank": "CoopBank"}).json()["hold"]
+    assert ack["state"] == "ACKED"
+    assert 0 < ack["held_amount_paise"] <= inbox[0]["amount_paise"]
+    assert ack["held_amount_paise"] == inbox[0]["holdable_paise"]
     assert c.post("/api/holds/reject", json={"hold_id": inbox[1]["hold_id"], "bank": "CoopBank"}).status_code == 400
     case = c.get(f"/api/ledger/cases/{r['case_id']}").json()
     assert case["case"]["case"]["state"] == "HOLDS_ACTIVE"
+    assert case["alert_id"] == aid
+    assert set(case["accounts"].values()) <= set(w.meta["story"]["mules"]) | {None}
     assert [e[0] for e in case["history"]] == ["CaseOpened", "EvidenceAnchored"]
 
 

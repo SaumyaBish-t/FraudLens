@@ -263,6 +263,13 @@ a:hover { text-decoration: underline; }
 .feed li { display: grid; grid-template-columns: 12px 1fr; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); animation: fade 200ms ease-out; }
 .feed li::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--info); margin-top: 6px; }
 .feed .t { font-weight: 600; font-size: 13px; }
+.timeline { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--border); display: grid; gap: 12px; }
+.timeline li { position: relative; }
+.timeline li::before { content: ""; position: absolute; left: -20px; top: 5px; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--surface); border: 2px solid var(--accent); }
+.timeline .t { font-weight: 600; font-size: 13px; }
+.ledger-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+.ledger-stats .kpi-v { font-size: 22px; }
 .empty { padding: 40px 20px; text-align: center; color: var(--text-muted); }
 .skeleton { height: 14px; border-radius: 6px; background: linear-gradient(90deg, var(--surface-2), var(--border), var(--surface-2)); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; }
 @keyframes shimmer { to { background-position: -200% 0; } }

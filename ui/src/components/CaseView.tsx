@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 
-import { api, rupees, rupeesShort, TYPOLOGY_LABEL, type BankId, type Config, type Investigation } from "../api.ts";
+import { api, rupees, rupeesShort, TYPOLOGY_LABEL, type BankId, type Config, type Investigation, type LedgerEvent } from "../api.ts";
 import { analystFor, bankLabel } from "../banks.ts";
+import CaseLedger from "./CaseLedger.tsx";
 import GraphView from "./GraphView.tsx";
 import Narrative from "./Narrative.tsx";
 
@@ -45,9 +46,10 @@ function Headline({ inv }: { inv: Investigation }) {
   );
 }
 
-export default function CaseView({ alertId, bank, config, onBack }: {
-  alertId: string; bank: BankId; config: Config; onBack: () => void;
+export default function CaseView({ alertId, bank, config, events, onBack }: {
+  alertId: string; bank: BankId; config: Config; events: LedgerEvent[]; onBack: () => void;
 }) {
+  const [caseId, setCaseId] = useState<string | null>(null);
   const [inv, setInv] = useState<Investigation | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [fault, setFault] = useState(false);
@@ -64,6 +66,7 @@ export default function CaseView({ alertId, bank, config, onBack }: {
     api.investigate(alertId, { fault_inject: fault, use_model: useModel, refresh })
       .then((x) => {
         setInv(x);
+        if (x.ledger_case_id) setCaseId(x.ledger_case_id);
         setTook((Date.now() - t0) / 1000);
       })
       .catch((e) => setErr(e.message))
@@ -124,7 +127,8 @@ export default function CaseView({ alertId, bank, config, onBack }: {
           <div className="grid-case">
             <Narrative inv={inv} />
             <div className="stack">
-              <ActionPanel inv={inv} bank={bank} ledger={config.ledger} />
+              <ActionPanel inv={inv} bank={bank} ledger={config.ledger} decidedCase={caseId} onCase={setCaseId} />
+              {caseId && <CaseLedger caseId={caseId} bank={bank} events={events} merkleRoot={String(r.manifest.evidence_merkle_root)} />}
               <RiskCard inv={inv} />
               <EvidenceCard inv={inv} />
             </div>
@@ -168,12 +172,14 @@ function RiskCard({ inv }: { inv: Investigation }) {
   );
 }
 
-function ActionPanel({ inv, bank, ledger }: { inv: Investigation; bank: BankId; ledger: boolean }) {
+function ActionPanel({ inv, bank, ledger, decidedCase, onCase }: {
+  inv: Investigation; bank: BankId; ledger: boolean; decidedCase: string | null; onCase: (caseId: string) => void;
+}) {
   const a = inv.result.recommended_action;
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [showAll, setShowAll] = useState(false);
-  const [decided, setDecided] = useState<"hold" | "escalate" | "dismiss" | null>(null);
+  const [decided, setDecided] = useState<"hold" | "escalate" | "dismiss" | null>(decidedCase ? "hold" : null);
   const own = a.holds.filter((h) => h.bank_id === bank);
   const other = a.holds.filter((h) => h.bank_id !== bank);
   const totalOther = other.reduce((s, h) => s + h.hold_amount_paise, 0);
@@ -231,6 +237,7 @@ function ActionPanel({ inv, bank, ledger }: { inv: Investigation; bank: BankId; 
                 onClick={() => run(async () => {
                   const r = await api.hold(inv.result.alert_id, analystFor(bank));
                   setDecided("hold");
+                  onCase(r.case_id);
                   return `Case ${r.case_id}: evidence anchored, ${r.requested.length} hold request(s) sent${r.internal.length ? ", own lien noted" : ""}. Waiting for acknowledgement.`;
                 })}>
           {decided === "hold" ? "Hold requests sent" : "Request partial holds"}
@@ -240,6 +247,7 @@ function ActionPanel({ inv, bank, ledger }: { inv: Investigation; bank: BankId; 
                   onClick={() => run(async () => {
                     const r = await api.escalate(inv.result.alert_id, analystFor(bank), "needs second review");
                     setDecided("escalate");
+                    onCase(r.case_id);
                     return `Escalated: case ${r.case_id}`;
                   })}>
             Escalate

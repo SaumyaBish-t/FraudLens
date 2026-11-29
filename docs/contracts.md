@@ -79,7 +79,8 @@ v0.2 also adds `root_txn_id` and `root_ts` to `TraceResult`. `similar_cases` tak
 - `refs`: `tN` (tool call in this run), `case:C-0001`, `pb:PB-FANOUT-03`.
 - `text` is a template. Values come from placeholders `{{tN.dot.path}}` into `ToolResult.data`, with plain integers as list indices (`{{t5.paths.0.hops.1.to_account}}`).
 - `numeric` claims need at least one placeholder. `typology` claims need `typology`.
-- **Strict mode:** no digit, `₹` or `%` outside placeholders. Account tokens contain digits, so they must be placeholders too.
+- **Strict mode:** a number written as text (digits, `₹` amounts, `%`) passes only if it equals a value in the tool outputs the claim cites; account tokens and IDs pass if they appear verbatim in a cited output. Placeholders remain the preferred form. A planted wrong amount (the demo's ₹4,20,00,000) matches nothing and fails.
+- **Ledger holds (v0.2):** `AckHold` records `held_amount_paise` (≤ requested); the API sets it to min(requested, current balance of the matched account).
 - Rendering: fields ending in `_paise` → rupees; other numbers → as-is.
 
 **Verifier checks** (`VerifierCheck`): `has_refs`, `refs_resolve`, `placeholders_resolve`, `no_literal_numbers`, `typology_entailed`, `hold_amount_matches`. One regeneration with the error list; claims still failing are `verified: false` (shown greyed out). Report `first_pass_rate` and `final_pass_rate`.

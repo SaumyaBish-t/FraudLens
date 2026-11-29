@@ -14,7 +14,7 @@ function detail(e: LedgerEvent): string {
     case "EvidenceAnchored":
       return `Merkle root ${String(p.merkle_root).slice(0, 12)}… · ${String(p.leaf_count)} items`;
     case "HoldAcked":
-      return `${org(e.msp)} acknowledged${p.late ? " (late)" : ""}`;
+      return `${org(e.msp)} acknowledged${p.late ? " (late)" : ""}${p.held_amount_paise !== undefined ? ` · held ${rupees(Number(p.held_amount_paise))}` : ""}`;
     case "HoldRejected":
       return `${org(e.msp)}: ${String(p.reason)}`;
     default:

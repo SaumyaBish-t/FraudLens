@@ -91,7 +91,8 @@ class HoldRequest(Frozen):
     requesting_msp: MspId
     holding_msp: MspId
     account_fingerprint: Sha256Hex
-    amount_paise: Paise
+    amount_paise: Paise  # requested (traced) amount
+    held_amount_paise: Paise | None = None  # actually held on acknowledgement (<= requested)
     expiry_at: UtcDatetime
     ack_deadline_at: UtcDatetime
     state: HoldState

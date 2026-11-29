@@ -9,7 +9,8 @@
   "scripts": {
     "typecheck": "tsc -p shared --noEmit && tsc -p gateway --noEmit && tsc -p chaincode --noEmit",
     "test": "node --experimental-strip-types --no-warnings --test \"shared/test/**/*.test.ts\" \"gateway/test/**/*.test.ts\" \"chaincode/test/**/*.test.ts\"",
-    "gateway": "node --experimental-strip-types --no-warnings gateway/src/server.ts"
+    "gateway": "node --experimental-strip-types --no-warnings gateway/src/server.ts",
+    "gateway:reset": "node -e \"require('fs').rmSync('../data/mock_ledger.json',{force:true});console.log('mock ledger state cleared')\""
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

@@ -94,6 +94,10 @@ export const api = {
   incoming: (bank: BankId) => req<IncomingHold[]>(`/api/holds/incoming?bank=${bank}`),
   holdAction: (action: "ack" | "reject" | "release", hold_id: string, bank: BankId, analyst: string, reason = "") =>
     req<{ hold: HoldRequest }>(`/api/holds/${action}`, { method: "POST", body: JSON.stringify({ hold_id, bank, analyst, reason }) }),
+  ledgerCase: (case_id: string) =>
+    req<{ case: { case: { case_id: string; state: string; opened_by: string; hold_ids: string[] }; holds: HoldRequest[];
+                  anchors: Array<{ merkle_root: string; manifest_hash: string; leaf_count: number; anchored_by: string; ts: string }> };
+          history: LedgerEvent[]; accounts: Record<string, string | null>; alert_id: string | null }>(`/api/ledger/cases/${case_id}`),
   proof: (alert_id: string, index: number) =>
     req<{ root: string; index: number; item: unknown; proof: Array<{ side: "L" | "R"; hash: string }>; leaf_count: number }>(
       `/api/investigations/${alert_id}/proof/${index}`),

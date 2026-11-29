@@ -289,7 +289,12 @@ Events: one per transition, consumed by the gateway and pushed to the UI over a 
   - 6 more tools (similar_cases, playbook, hold_calculator, signal_lookup, device_links, inflow_pattern), 150 past cases, playbooks;
   - risk score, renderer, verifier, model + template narrative, fault injection, auto-signal;
   - FastAPI layer and the UI (queue, case view with graph, narrative and actions; counterparty inbox; live ledger feed).
-- **Not done yet:** real Fabric network on WSL2 (D4), evals and pitch (D4–D5), UI polish (D3).
+- **D3 done:**
+  - UI polish;
+  - per-case ledger timeline with acknowledge (held amount recorded), dual release and deadline states;
+  - recorded replay cache and `serve --replay` for an offline, instant demo;
+  - numbers in claim text must match cited tool output.
+- **Not done yet:** real Fabric network on WSL2 (D4), evals and pitch (D4–D5).
 
 ### In scope for this deadline
 Bank-partitioned data · auto-signal at the threshold · numbers-by-reference + verifier + fault-inject · pro-rata partial hold · directed signals via implicit collections (with salted values) · state-based endorsement for hold ack (on Fabric; the mock emulates it) · Merkle evidence anchor · replay mode · red team · mini triage pilot.

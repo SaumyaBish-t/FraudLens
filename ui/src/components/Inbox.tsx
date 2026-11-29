@@ -28,7 +28,7 @@ export default function Inbox({ bank, config, events }: { bank: BankId; config: 
   const lastEvent = events[0]?.event_id;
   useEffect(() => refresh(), [lastEvent, refresh]);
 
-  const act = async (action: "ack" | "reject", h: IncomingHold) => {
+  const act = async (action: "ack" | "reject" | "release", h: IncomingHold) => {
     setBusy(h.hold_id);
     setErr(null);
     try {
@@ -80,8 +80,8 @@ export default function Inbox({ bank, config, events }: { bank: BankId; config: 
                       <td>{bankLabel(h.requesting_msp)}<div className="mono faint" style={{ fontSize: 11 }}>{h.hold_id}</div></td>
                       <td className="mono">{h.account ?? "no match"}</td>
                       <td>
-                        {rupees(h.amount_paise)}
-                        {h.holdable_paise !== null && h.holdable_paise < h.amount_paise && (
+                        {h.held_amount_paise ? <>held {rupees(h.held_amount_paise)}<div className="faint" style={{ fontSize: 12 }}>of {rupees(h.amount_paise)} requested</div></> : rupees(h.amount_paise)}
+                        {!h.held_amount_paise && h.holdable_paise !== null && h.holdable_paise < h.amount_paise && (
                           <div className="muted" style={{ fontSize: 12 }}>holdable {rupees(h.holdable_paise)}</div>
                         )}
                       </td>
@@ -96,6 +96,13 @@ export default function Inbox({ bank, config, events }: { bank: BankId; config: 
                             <button className="btn btn-primary btn-sm" disabled={busy === h.hold_id} onClick={() => act("ack", h)}>Acknowledge</button>{" "}
                             <button className="btn btn-sm" disabled={busy === h.hold_id} onClick={() => setRejecting(h.hold_id)}>Reject</button>
                           </>
+                        )}
+                        {h.state === "ACKED" && !h.release_approvals.includes(`${bank}MSP` as never) && (
+                          <button className="btn btn-sm" disabled={busy === h.hold_id} onClick={() => act("release", h)}
+                                  title="Release needs both banks to approve">Approve release</button>
+                        )}
+                        {h.state === "ACKED" && h.release_approvals.includes(`${bank}MSP` as never) && (
+                          <span className="faint" style={{ fontSize: 12 }}>release approved; waiting for {bankLabel(h.requesting_msp)}</span>
                         )}
                         {rejecting === h.hold_id && (
                           <span style={{ display: "inline-flex", gap: 6 }}>

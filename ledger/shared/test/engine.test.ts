@@ -34,8 +34,11 @@ test("happy path: open -> anchor -> hold -> ack -> dual release", async () => {
   assert.equal(created.length, 1, "SBE hook called once on hold creation");
   assert.equal((await eng.getCase(c.case_id)).case.state, "HOLDS_ACTIVE");
   await rejects(eng.ackHold(ctx("BankBMSP"), { hold_id: hold.hold_id }), "FORBIDDEN"); // only the holder acks
-  const acked = await eng.ackHold(ctx("CoopBankMSP", at(5)), { hold_id: hold.hold_id });
+  await rejects(eng.ackHold(ctx("CoopBankMSP", at(5)), { hold_id: hold.hold_id, held_amount_paise: 527_272_728 }), "BAD_REQUEST");
+  const acked = await eng.ackHold(ctx("CoopBankMSP", at(5)), { hold_id: hold.hold_id, held_amount_paise: 342_799_973 });
   assert.equal(acked.hold.state, "ACKED");
+  assert.equal(acked.hold.held_amount_paise, 342_799_973);
+  assert.equal(acked.event.payload.requested_paise, 527_272_727);
   const r1 = await eng.approveRelease(ctx("BankBMSP", at(60)), { hold_id: hold.hold_id });
   assert.equal(r1.hold.state, "ACKED");
   assert.equal(r1.event.type, "HoldReleaseApproved");

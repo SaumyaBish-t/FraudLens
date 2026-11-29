@@ -92,7 +92,8 @@ export interface HoldRequest {
   requesting_msp: MspId;
   holding_msp: MspId;
   account_fingerprint: Sha256Hex;
-  amount_paise: Paise;
+  amount_paise: Paise; // requested (traced) amount
+  held_amount_paise: Paise | null; // actually held on acknowledgement (<= requested, limited by balance)
   expiry_at: UtcIso;
   ack_deadline_at: UtcIso;
   state: HoldState;
@@ -145,7 +146,7 @@ export interface LedgerPort {
     expiry_at: UtcIso;
     ack_deadline_at: UtcIso;
   }): Promise<HoldRequest>;
-  ackHold(req: { hold_id: string }): Promise<HoldRequest>;
+  ackHold(req: { hold_id: string; held_amount_paise?: Paise }): Promise<HoldRequest>; // default: full requested amount
   rejectHold(req: { hold_id: string; reason: string }): Promise<HoldRequest>;
   approveRelease(req: { hold_id: string }): Promise<HoldRequest>; // RELEASED once both requester and holder approved
   expireHold(req: { hold_id: string }): Promise<HoldRequest>; // keeper, at/after expiry_at

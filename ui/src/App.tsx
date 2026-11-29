@@ -90,7 +90,8 @@ export default function App() {
           <AlertQueue bank={bank} config={config} events={events} onOpen={(alertId) => setView({ name: "case", alertId })} />
         )}
         {config && view.name === "case" && (
-          <CaseView key={view.alertId} alertId={view.alertId} bank={bank} config={config} onBack={() => setView({ name: "queue" })} />
+          <CaseView key={view.alertId} alertId={view.alertId} bank={bank} config={config} events={events}
+                    onBack={() => setView({ name: "queue" })} />
         )}
         {config && view.name === "inbox" && <Inbox bank={bank} config={config} events={events} />}
       </main>

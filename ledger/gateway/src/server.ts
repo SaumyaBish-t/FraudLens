@@ -128,7 +128,8 @@ export async function startGateway(opts: GatewayOptions = {}): Promise<Gateway> 
     if (!ORGS.has(msp)) throw new HttpError(400, "query ?msp=<org MSP> required");
     return engine.listHolds(msp);
   });
-  route("POST", "/holds/:hold_id/ack", async (req, p) => withEvent(await engine.ackHold(ctxFrom(req), { hold_id: p.hold_id! })));
+  route("POST", "/holds/:hold_id/ack", async (req, p, body) =>
+    withEvent(await engine.ackHold(ctxFrom(req), b({ ...body, hold_id: p.hold_id }))));
   route("POST", "/holds/:hold_id/reject", async (req, p, body) =>
     withEvent(await engine.rejectHold(ctxFrom(req), b({ ...body, hold_id: p.hold_id }))));
   route("POST", "/holds/:hold_id/release", async (req, p) =>

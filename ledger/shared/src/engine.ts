@@ -279,6 +279,7 @@ export class LedgerEngine {
       holding_msp: req.holding_msp,
       account_fingerprint: req.account_fingerprint,
       amount_paise: req.amount_paise,
+      held_amount_paise: null,
       expiry_at: iso(expiry),
       ack_deadline_at: iso(deadline),
       state: "REQUESTED",
@@ -303,13 +304,17 @@ export class LedgerEngine {
     return { h, to };
   }
 
-  async ackHold(ctx: TxCtx, req: { hold_id: string }) {
+  async ackHold(ctx: TxCtx, req: { hold_id: string; held_amount_paise?: number }) {
     const { h, to } = await this.holdStep(ctx, req.hold_id, "AckHold");
     if (ctx.now >= new Date(h.expiry_at)) throw new LedgerError("BAD_STATE", "hold already past expiry");
-    const next: HoldRequest = { ...h, state: to };
+    const held = req.held_amount_paise ?? h.amount_paise;
+    need(Number.isSafeInteger(held) && held > 0 && held <= h.amount_paise,
+         "held_amount_paise must be a positive integer no larger than the requested amount");
+    const next: HoldRequest = { ...h, state: to, held_amount_paise: held };
     await this.save(holdKey(h.hold_id), next);
     const late = h.state === "DEADLINE_MISSED";
-    return { hold: next, event: await this.emit(ctx, "HoldAcked", h.case_id, h.hold_id, { late }) };
+    return { hold: next, event: await this.emit(ctx, "HoldAcked", h.case_id, h.hold_id, {
+      late, held_amount_paise: held, requested_paise: h.amount_paise }) };
   }
 
   async rejectHold(ctx: TxCtx, req: { hold_id: string; reason: string }) {
