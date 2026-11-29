@@ -21,6 +21,7 @@ export default function AlertQueue({ bank, config, events, onOpen }: {
 
   return (
     <>
+      <DemoGuide />
       <div className="page-head">
         <div>
           <div className="eyebrow">{bankLabel(bank)} · fraud operations</div>
@@ -64,7 +65,7 @@ export default function AlertQueue({ bank, config, events, onOpen }: {
                         {r.risk_level ? (
                           <span className={`pill pill-${r.risk_level}`}>{r.risk_level} · {r.risk_score?.toFixed(2)}</span>
                         ) : (
-                          <span className="faint">not run</span>
+                          <span className="faint" aria-label="not investigated yet">—</span>
                         )}
                       </td>
                       <td className="muted hide-sm">{timeAgo(r.triggered_at, config.scenario_now)}</td>
@@ -78,5 +79,36 @@ export default function AlertQueue({ bank, config, events, onOpen }: {
         <ActivityFeed events={events} title="Shared ledger activity" />
       </div>
     </>
+  );
+}
+
+const GUIDE_KEY = "fraudlens.guide.hidden";
+
+function DemoGuide() {
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return localStorage.getItem(GUIDE_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  if (hidden) return null;
+  const hide = () => {
+    setHidden(true);
+    try {
+      localStorage.setItem(GUIDE_KEY, "1");
+    } catch {
+      /* private mode */
+    }
+  };
+  return (
+    <div className="guide" role="note" aria-label="Demo guide">
+      <ol>
+        <li><span className="n">1</span><span>As <b>Bank B</b>, open the <b>demo</b> alert</span></li>
+        <li><span className="n">2</span><span>Review the verified narrative, then <b>Request partial holds</b></span></li>
+        <li><span className="n">3</span><span>Switch to <b>Co-op Bank</b> → <b>Hold requests</b> and acknowledge</span></li>
+      </ol>
+      <button className="btn btn-sm" onClick={hide}>Hide guide</button>
+    </div>
   );
 }

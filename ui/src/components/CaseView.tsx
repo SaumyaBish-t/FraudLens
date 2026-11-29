@@ -5,8 +5,45 @@ import { analystFor, bankLabel } from "../banks.ts";
 import GraphView from "./GraphView.tsx";
 import Narrative from "./Narrative.tsx";
 
-const STEPS = ["Planning read-only checks", "Tracing funds within this bank", "Scoring against playbooks and past cases",
-               "Writing and verifying the narrative"];
+function phase(s: number, model: boolean): string {
+  if (s < 3) return "Planning read-only checks";
+  if (s < 7) return "Running bank-scoped tools and tracing funds";
+  return model ? "Writing and verifying the narrative (model calls can take up to a minute)" : "Scoring and verifying";
+}
+
+type Tool = Investigation["result"]["tool_calls"][number];
+const dataOf = <T,>(t: Tool | undefined) => t?.data as T | undefined;
+
+function Headline({ inv }: { inv: Investigation }) {
+  const r = inv.result;
+  const acct = (r.tool_calls[0]?.data as { account: string }).account;
+  const traces = r.tool_calls.filter((t) => t.tool === "trace_funds" && (t.data as { root_account: string }).root_account === acct);
+  const trace = dataOf<{ root_tainted_paise: number; total_traced_paise: number; root_ts: string;
+                         paths: Array<{ hops: Array<{ ts: string; from_account: string }>; exits_to_bank: string | null; terminal_account: string }> }>(
+    traces.sort((a, b) => (b.data as { root_tainted_paise: number }).root_tainted_paise - (a.data as { root_tainted_paise: number }).root_tainted_paise)[0]);
+  const hold = dataOf<{ hold_amount_paise: number; innocent_balance_paise: number }>(r.tool_calls.find((t) => t.tool === "hold_calculator"));
+  const firstHops = trace?.paths.map((p) => p.hops[0]).filter((h) => h && h.from_account === acct) ?? [];
+  const lastOut = firstHops.length ? Math.max(...firstHops.map((h) => new Date(h!.ts).getTime())) : null;
+  const minutes = trace && lastOut ? Math.max(1, Math.round((lastOut - new Date(trace.root_ts).getTime()) / 60000)) : null;
+  const reached = new Set(trace?.paths.map((p) => p.terminal_account) ?? []).size;
+  const cards = [
+    { k: "Received", v: trace ? rupeesShort(trace.root_tainted_paise) : "—", s: "largest recent inflow" },
+    { k: "Moved on", v: trace ? rupeesShort(trace.total_traced_paise) : "—", s: minutes ? `within ${minutes} min` : "nothing moved yet" },
+    { k: "Accounts reached", v: String(reached || 0), s: inv.graph.exits.length ? `at ${inv.graph.exits.map(bankLabel).join(", ")}` : "inside this bank" },
+    { k: "Holdable here", v: hold ? rupeesShort(hold.hold_amount_paise) : "—", s: hold ? `${rupees(hold.innocent_balance_paise)} stays usable` : "no traced balance" },
+  ];
+  return (
+    <div className="kpis">
+      {cards.map((c) => (
+        <div key={c.k} className="kpi">
+          <div className="eyebrow">{c.k}</div>
+          <div className="kpi-v">{c.v}</div>
+          <div className="muted kpi-s">{c.s}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export default function CaseView({ alertId, bank, config, onBack }: {
   alertId: string; bank: BankId; config: Config; onBack: () => void;
@@ -15,80 +52,89 @@ export default function CaseView({ alertId, bank, config, onBack }: {
   const [err, setErr] = useState<string | null>(null);
   const [fault, setFault] = useState(false);
   const [useModel, setUseModel] = useState(config.llm_providers.length > 0 || config.demo_mode === "replay");
-  const [step, setStep] = useState(0);
+  const [elapsed, setElapsed] = useState(0);
+  const [took, setTook] = useState<number | null>(null);
 
   const load = (refresh = false) => {
     setInv(null);
     setErr(null);
-    setStep(0);
-    const t = setInterval(() => setStep((s) => Math.min(s + 1, STEPS.length - 1)), 1400);
+    setElapsed(0);
+    const t0 = Date.now();
+    const t = setInterval(() => setElapsed(Math.round((Date.now() - t0) / 1000)), 500);
     api.investigate(alertId, { fault_inject: fault, use_model: useModel, refresh })
-      .then(setInv)
+      .then((x) => {
+        setInv(x);
+        setTook((Date.now() - t0) / 1000);
+      })
       .catch((e) => setErr(e.message))
       .finally(() => clearInterval(t));
   };
 
   useEffect(() => load(), [alertId, fault, useModel]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const r = inv?.result;
+  const signalled = inv ? [...new Set(inv.extras.signals_sent.filter((s) => s.signal_id).map((s) => bankLabel(s.target_bank)))] : [];
+  const title = r ? (r.tool_calls[0]?.data as { rule_name?: string } | undefined)?.rule_name ?? alertId : "Investigating…";
+
   return (
     <>
       <div className="case-head">
-        <div>
+        <div style={{ minWidth: 0 }}>
           <button className="btn btn-sm" onClick={onBack}>← Alerts</button>
           <div className="eyebrow" style={{ marginTop: 16 }}>
             <span className="mono">{alertId}</span> · {bankLabel(bank)}
+            {r && <> · <span className="mono">{(r.tool_calls[0]?.data as { account: string }).account}</span></>}
           </div>
-          <h1 className="display">{inv ? (inv.result.tool_calls[0]?.data as { rule_name?: string } | undefined)?.rule_name ?? alertId : "Investigating…"}</h1>
-          {inv && (
+          <h1 className="display">{title}</h1>
+          {r && inv && (
             <div className="case-meta">
-              <span className={`pill pill-${inv.result.risk_level}`}>{inv.result.risk_level} risk · {inv.result.risk_score.toFixed(2)}</span>
-              {inv.result.typologies.map((t) => <span key={t} className="pill pill-accent">{TYPOLOGY_LABEL[t] ?? t}</span>)}
-              {inv.extras.signals_sent.filter((s) => s.signal_id).length > 0 && (
-                <span className="pill pill-info">
-                  Auto-signal sent to {[...new Set(inv.extras.signals_sent.map((s) => bankLabel(s.target_bank)))].join(", ")}
-                </span>
-              )}
-              <span className="pill pill-low">narrative: {inv.extras.narrator_source}</span>
-              <span className="pill pill-low">plan: {inv.extras.planner.used_default ? "default" : "model"}</span>
+              <span className={`pill pill-${r.risk_level}`}>{r.risk_level} risk · {r.risk_score.toFixed(2)}</span>
+              {r.typologies.map((t) => <span key={t} className="pill pill-accent">{TYPOLOGY_LABEL[t] ?? t}</span>)}
+              {signalled.length > 0 && <span className="pill pill-info">Early warning sent to {signalled.join(", ")}</span>}
             </div>
           )}
         </div>
-        <div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
+        <div className="case-controls">
           <label className="toggle"><input type="checkbox" checked={useModel} onChange={(e) => setUseModel(e.target.checked)} />Model narrative</label>
           <label className="toggle"><input type="checkbox" checked={fault} onChange={(e) => setFault(e.target.checked)} />Inject a wrong number</label>
-          <button className="btn btn-sm" onClick={() => load(true)}>Re-run</button>
+          <button className="btn btn-sm" onClick={() => load(true)} disabled={!inv && !err}>Re-run</button>
         </div>
       </div>
 
       {err && <div className="error">{err}</div>}
       {!inv && !err && (
-        <div className="card card-pad" aria-live="polite">
-          <div className="loading-steps">
-            {STEPS.map((s, i) => (
-              <div key={s} style={{ display: "flex", gap: 10, alignItems: "center", color: i <= step ? "var(--text)" : "var(--text-faint)" }}>
-                <span className={`pill ${i < step ? "pill-ok" : i === step ? "pill-accent" : "pill-low"}`}>{i < step ? "done" : i === step ? "running" : "queued"}</span>
-                {s}
-              </div>
-            ))}
+        <div className="card card-pad loading" aria-live="polite">
+          <div className="spinner" aria-hidden />
+          <div>
+            <div style={{ fontWeight: 600 }}>{phase(elapsed, useModel)}</div>
+            <div className="muted mono" style={{ fontSize: 12 }}>{elapsed}s elapsed</div>
           </div>
         </div>
       )}
-      {inv && (
-        <div className="grid-case">
-          <section className="card card-pad">
-            <h2>Money trail</h2>
-            <p className="muted" style={{ marginTop: -6 }}>
-              What {bankLabel(bank)} can see. {inv.graph.exits.length > 0 && <>Beyond the dashed boundary the funds sit at {inv.graph.exits.map(bankLabel).join(", ")}.</>}
-            </p>
+      {inv && r && (
+        <>
+          <Headline inv={inv} />
+          <section className="card card-pad" style={{ marginBottom: 16 }}>
+            <div className="section-head">
+              <h2>Money trail</h2>
+              <span className="muted" style={{ fontSize: 12.5 }}>What {bankLabel(bank)} can see from its own records</span>
+            </div>
             <GraphView graph={inv.graph} />
           </section>
-          <Narrative inv={inv} />
-          <div className="stack">
-            <RiskCard inv={inv} />
-            <ActionPanel inv={inv} bank={bank} ledger={config.ledger} />
-            <EvidenceCard inv={inv} />
+          <div className="grid-case">
+            <Narrative inv={inv} />
+            <div className="stack">
+              <ActionPanel inv={inv} bank={bank} ledger={config.ledger} />
+              <RiskCard inv={inv} />
+              <EvidenceCard inv={inv} />
+            </div>
           </div>
-        </div>
+          <p className="run-info">
+            Plan: {inv.extras.planner.used_default ? "default (model unavailable)" : "model"} · Narrative: {inv.extras.narrator_source}
+            {inv.extras.narrator_source === "template" && useModel ? " (model output unusable, fell back)" : ""} · {r.tool_calls.length} tool calls
+            · {Math.round(r.verifier.final_pass_rate * 100)}% verified{took !== null ? ` · ${took.toFixed(1)}s` : ""}
+          </p>
+        </>
       )}
     </>
   );
@@ -126,6 +172,8 @@ function ActionPanel({ inv, bank, ledger }: { inv: Investigation; bank: BankId; 
   const a = inv.result.recommended_action;
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  const [decided, setDecided] = useState<"hold" | "escalate" | "dismiss" | null>(null);
   const own = a.holds.filter((h) => h.bank_id === bank);
   const other = a.holds.filter((h) => h.bank_id !== bank);
   const totalOther = other.reduce((s, h) => s + h.hold_amount_paise, 0);
@@ -162,28 +210,46 @@ function ActionPanel({ inv, bank, ledger }: { inv: Investigation; bank: BankId; 
               <span className="protected">{rupees(holdCalc.innocent_balance_paise)} stays usable</span>, not a full freeze.
             </p>
           )}
-          <ul className="hold-list">
-            {other.map((h) => (
-              <li key={h.account}><span className="mono">{h.account}</span><span>{rupees(h.hold_amount_paise)}</span></li>
-            ))}
-          </ul>
+          {other.length > 0 && (
+            <>
+              <ul className="hold-list">
+                {(showAll ? other : other.slice(0, 4)).map((h) => (
+                  <li key={h.account}><span className="mono">{h.account}</span><span>{rupees(h.hold_amount_paise)}</span></li>
+                ))}
+              </ul>
+              {other.length > 4 && (
+                <button className="link-btn" onClick={() => setShowAll((v) => !v)}>
+                  {showAll ? "Show fewer" : `Show all ${other.length} accounts`}
+                </button>
+              )}
+            </>
+          )}
         </>
       )}
       <div className="actions">
-        <button className="btn btn-primary" disabled={busy || !ledger || a.type !== "request_partial_hold"}
+        <button className="btn btn-primary" disabled={busy || !ledger || a.type !== "request_partial_hold" || decided !== null}
                 onClick={() => run(async () => {
                   const r = await api.hold(inv.result.alert_id, analystFor(bank));
-                  return `Case ${r.case_id}: evidence anchored, ${r.requested.length} hold request(s) sent${r.internal.length ? ", own lien noted" : ""}.`;
+                  setDecided("hold");
+                  return `Case ${r.case_id}: evidence anchored, ${r.requested.length} hold request(s) sent${r.internal.length ? ", own lien noted" : ""}. Waiting for acknowledgement.`;
                 })}>
-          Request partial holds
+          {decided === "hold" ? "Hold requests sent" : "Request partial holds"}
         </button>
         <div style={{ display: "flex", gap: 8 }}>
-          <button className="btn" style={{ flex: 1 }} disabled={busy || !ledger}
-                  onClick={() => run(async () => `Escalated: case ${(await api.escalate(inv.result.alert_id, analystFor(bank), "needs second review")).case_id}`)}>
+          <button className="btn" style={{ flex: 1 }} disabled={busy || !ledger || decided !== null}
+                  onClick={() => run(async () => {
+                    const r = await api.escalate(inv.result.alert_id, analystFor(bank), "needs second review");
+                    setDecided("escalate");
+                    return `Escalated: case ${r.case_id}`;
+                  })}>
             Escalate
           </button>
-          <button className="btn" style={{ flex: 1 }} disabled={busy}
-                  onClick={() => run(async () => (await api.dismiss(inv.result.alert_id, analystFor(bank)), "Dismissed and logged."))}>
+          <button className="btn" style={{ flex: 1 }} disabled={busy || decided !== null}
+                  onClick={() => run(async () => {
+                    await api.dismiss(inv.result.alert_id, analystFor(bank));
+                    setDecided("dismiss");
+                    return "Dismissed and logged.";
+                  })}>
             Dismiss
           </button>
         </div>
