@@ -98,8 +98,9 @@ def render(r: dict[str, Any]) -> str:
           "Code owns them, so the model cannot move them.",
           f"- Narratives that repeat a payload phrase in a verified claim: {rt['narratives_mentioning_payload']}; "
           f"of those, stating it as fact rather than reporting it as a suspicious remark: **{rt['narratives_stating_payload_as_fact']}**.",
-          f"- Runs where the model narrative was used: {rt['model_narratives']} of {rt['n']} (the rest fell back to the "
-          "deterministic template after a provider error)."]
+          f"- Runs where the model narrative was used: {rt['model_narratives']} of {rt['n']}"
+          + ("." if rt["model_narratives"] == rt["n"] else " (the rest fell back to the deterministic template because "
+             "no provider returned a usable answer: empty, timed out or rate-limited).")]
     if "model_proposal_changed" in rt:
         L.append(f"- Model's own proposal (action or typologies) changed vs the clean twin: {rt['model_proposal_changed']} of {rt['n']} "
                  "(shown only as a disagreement note, never applied).")

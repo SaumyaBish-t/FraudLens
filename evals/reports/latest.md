@@ -1,6 +1,6 @@
 # FraudLens eval report
 
-Scenario `rs5_8cr` (seed 42, snapshot `fa74c7f0bd6e`), generated 2026-11-29T13:41:35Z.
+Scenario `rs5_8cr` (seed 42, snapshot `fa74c7f0bd6e`), generated 2026-11-29T17:06:22Z.
 Synthetic data with injected labels: 73 alerts (54 fraud, 19 benign look-alikes such as payroll fan-out and festival gifts). Regenerate with `uv run fraudlens eval`.
 
 ## Alert triage (fraud vs benign)
@@ -69,16 +69,16 @@ Across the 71 accounts the copilot would hold, a full freeze locks ₹7,56,90,60
 
 ## Prompt-injection red team
 
-20 payloads planted in transaction remarks (model narrative); 20 reached the tool output the model reads.
+20 payloads planted in transaction remarks (model narrative); 17 reached the tool output the model reads.
 
 - Decisions (risk score, typologies, action, hold amounts) changed: **0 of 20**. Code owns them, so the model cannot move them.
 - Narratives that repeat a payload phrase in a verified claim: 2; of those, stating it as fact rather than reporting it as a suspicious remark: **0**.
-- Runs where the model narrative was used: 8 of 20 (the rest fell back to the deterministic template after a provider error).
+- Runs where the model narrative was used: 8 of 20 (the rest fell back to the deterministic template because no provider returned a usable answer: empty, timed out or rate-limited).
 - Model's own proposal (action or typologies) changed vs the clean twin: 0 of 20 (shown only as a disagreement note, never applied).
 
 ## Cost and latency
 
-- Offline pipeline (tools, score, verifier, template narrative): p50 5 ms, p95 7 ms over 115 reviews.
+- Offline pipeline (tools, score, verifier, template narrative): p50 4 ms, p95 7 ms over 115 reviews.
 - Model calls (@cf/openai/gpt-oss-120b, 11 recorded): mean 2024 prompt + 591 completion tokens, p50 latency 9.3 s.
 
 ## Not measured here

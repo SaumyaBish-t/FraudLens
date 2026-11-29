@@ -64,20 +64,25 @@ class OpenAICompatProvider:
     """Any OpenAI-compatible chat-completions endpoint."""
 
     def __init__(self, name: str, base_url: str, api_key: str, model: str, timeout_s: float = 30.0,
-                 http_client: Any | None = None, reasoning_effort: str | None = None):
+                 http_client: Any | None = None, reasoning_effort: str | None = None, thinking: bool | None = None):
         from openai import OpenAI
 
         self.name = name
         self.model = model
         self.reasoning_effort = reasoning_effort  # for reasoning models (e.g. gpt-oss): low | medium | high
+        self.thinking = thinking  # hybrid models (e.g. Nemotron on NIM): False turns the thinking phase off
         self._client = OpenAI(base_url=base_url, api_key=api_key, timeout=timeout_s, max_retries=0,
                               http_client=http_client)
 
     def complete(self, messages: list[Message], *, max_tokens: int, temperature: float) -> LLMResponse:
         t = time.perf_counter()
-        extra = {"reasoning_effort": self.reasoning_effort} if self.reasoning_effort else None
+        extra: dict[str, Any] = {}
+        if self.reasoning_effort:
+            extra["reasoning_effort"] = self.reasoning_effort
+        if self.thinking is not None:
+            extra["chat_template_kwargs"] = {"enable_thinking": self.thinking}
         r = self._client.chat.completions.create(model=self.model, messages=messages, max_tokens=max_tokens,
-                                                 temperature=temperature, extra_body=extra)
+                                                 temperature=temperature, extra_body=extra or None)
         text = (r.choices[0].message.content or "") if r.choices else ""
         if not text.strip():
             finish = r.choices[0].finish_reason if r.choices else "none"
@@ -184,11 +189,13 @@ def from_env(env: dict[str, str] | None = None) -> LLM:
         env = dict(os.environ)
     timeout = float(env.get("LLM_TIMEOUT_S", "60"))
     effort = env.get("LLM_REASONING_EFFORT") or None
+    nim_thinking = {"on": True, "off": False}.get(env.get("NIM_THINKING", "").strip().lower())
     providers: list[Provider] = []
     for name in [p.strip() for p in env.get("LLM_PROVIDER_ORDER", "nim,cloudflare,replay").split(",") if p.strip()]:
         if name == "nim" and env.get("NIM_API_KEY") and env.get("NIM_MODEL"):
             providers.append(OpenAICompatProvider("nim", env.get("NIM_BASE_URL", "https://integrate.api.nvidia.com/v1"),
-                                                  env["NIM_API_KEY"], env["NIM_MODEL"], timeout, reasoning_effort=effort))
+                                                  env["NIM_API_KEY"], env["NIM_MODEL"], timeout, reasoning_effort=effort,
+                                                  thinking=nim_thinking))
         elif name == "cloudflare" and env.get("CLOUDFLARE_API_TOKEN") and env.get("CLOUDFLARE_MODEL"):
             base = _expand(env.get("CLOUDFLARE_BASE_URL", ""), env) or (
                 f"https://api.cloudflare.com/client/v4/accounts/{env.get('CLOUDFLARE_ACCOUNT_ID', '')}/ai/v1")

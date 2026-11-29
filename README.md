@@ -75,7 +75,7 @@ uv run fraudlens record-demo
 
 That needs live keys in `.env`. The full flow covers request, acknowledge (the holding bank holds min(requested, balance)), dual release and the per-case ledger timeline on the case view.
 
-The model narrative uses NIM or Cloudflare from `.env`. For reasoning models such as `gpt-oss`, set `LLM_REASONING_EFFORT=low` and `LLM_MAX_TOKENS=4096`, otherwise answers can come back empty and the deterministic template narrative is used instead. For a fast, offline demo, run once with `DEMO_MODE=record`, then use `DEMO_MODE=replay`.
+The model narrative uses NIM or Cloudflare from `.env`. For reasoning models such as `gpt-oss`, set `LLM_REASONING_EFFORT=low` and `LLM_MAX_TOKENS=4096`, otherwise answers can come back empty and the deterministic template narrative is used instead. Nemotron on NIM sometimes spends its whole token budget thinking on a long narrator prompt (seen at 16k tokens) and returns nothing; that run falls back to the template. `NIM_THINKING=off` is fast but its narratives usually fail the placeholder schema, so it is off by default. For a fast, offline demo, run once with `DEMO_MODE=record`, then use `DEMO_MODE=replay`.
 
 ## Run on real Fabric (D4)
 

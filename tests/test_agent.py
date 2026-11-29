@@ -186,6 +186,12 @@ def test_openai_compat_provider_request_shape():
     assert seen["url"] == "https://api.cloudflare.com/client/v4/accounts/abc/ai/v1/chat/completions"
     assert seen["auth"] == "Bearer tok" and seen["body"]["model"] == "m"
     assert r.text == "{}" and r.prompt_tokens == 7
+    assert "chat_template_kwargs" not in seen["body"]
+
+    p = OpenAICompatProvider("nim", "https://integrate.api.nvidia.com/v1", "tok", "m", thinking=False,
+                             http_client=httpx.Client(transport=httpx.MockTransport(handler)))
+    p.complete([{"role": "user", "content": "hi"}], max_tokens=10, temperature=0)
+    assert seen["body"]["chat_template_kwargs"] == {"enable_thinking": False}
 
 
 def test_from_env_skips_unconfigured_providers():
@@ -194,4 +200,5 @@ def test_from_env_skips_unconfigured_providers():
     llm = from_env({"CLOUDFLARE_API_TOKEN": "t", "CLOUDFLARE_MODEL": "m", "CLOUDFLARE_ACCOUNT_ID": "acc",
                     "CLOUDFLARE_BASE_URL": "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/v1"})
     assert [p.name for p in llm.providers] == ["cloudflare"]
+    assert from_env({"NIM_API_KEY": "k", "NIM_MODEL": "m", "NIM_THINKING": "off"}).providers[0].thinking is False
     assert str(llm.providers[0]._client.base_url).rstrip("/").endswith("/accounts/acc/ai/v1")
