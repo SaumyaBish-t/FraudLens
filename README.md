@@ -92,7 +92,7 @@ cd ledger; npm run gateway:fabric
 Then start the API and UI as usual. They talk to the same gateway REST API on port 7070, so nothing else changes. Check it with the integration test (case, private signal, hold with state-based endorsement, dual release):
 
 ```powershell
-cd ledger; $env:FABRIC_IT="1"; npm run test:fabric
+cd ledger; npm run test:fabric
 ```
 
 Notes:

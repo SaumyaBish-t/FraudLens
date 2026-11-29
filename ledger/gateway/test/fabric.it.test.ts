@@ -1,4 +1,4 @@
-// Integration test against the local Fabric network. Skipped unless FABRIC_IT=1:
+// Integration test against the local Fabric network. Runs via `npm run test:fabric` (or FABRIC_IT=1); skipped otherwise:
 //   node --experimental-strip-types network/fabric.ts up && ... deploy
 //   npm run test:fabric
 import { test } from "node:test";
@@ -10,7 +10,9 @@ import { startGateway } from "../src/server.ts";
 import { FabricLedger } from "../src/fabricLedger.ts";
 
 const CFG = process.env.FABRIC_CFG_DIR ?? resolve(import.meta.dirname, "../../network/_cfg");
-const enabled = process.env.FABRIC_IT === "1" && existsSync(join(CFG, "profile.json"));
+// npm sets npm_lifecycle_event for the script it runs, and node --test passes the env on to each test file
+const asked = process.env.FABRIC_IT === "1" || process.env.npm_lifecycle_event === "test:fabric";
+const enabled = asked && existsSync(join(CFG, "profile.json"));
 const rnd = (n = 64) => [...Array(n)].map(() => "0123456789abcdef"[Math.floor(Math.random() * 16)]).join("");
 const iso = (min: number) => new Date(Date.now() + min * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z");
 
