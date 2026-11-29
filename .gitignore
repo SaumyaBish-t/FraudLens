@@ -1,0 +1,31 @@
+# secrets
+.env
+*.pem
+*.key
+
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+*.egg-info/
+
+# node
+node_modules/
+dist/
+
+# generated data and caches
+data/
+demo/replay_cache/
+evals/reports/*.json
+!evals/reports/.gitkeep
+
+# fabric
+ledger/network/organizations/
+ledger/network/channel-artifacts/
+
+# os / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

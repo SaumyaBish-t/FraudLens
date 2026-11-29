@@ -1,0 +1,11 @@
+{
+  "case_id": "LC-0123456789ab",
+  "opened_by": "BankBMSP",
+  "alert_ref_hash": "4f2554639b91de870079ccc5da21e402e8b7e901afa5c43fcf715a4e2417a4bd",
+  "state": "HOLDS_ACTIVE",
+  "created_at": "2026-12-01T10:06:00Z",
+  "updated_at": "2026-12-01T10:07:00Z",
+  "hold_ids": [
+    "H-0123456789ab"
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "calls": [
+    {
+      "tool": "account_profile",
+      "args": {
+        "account": "ACC_0101"
+      }
+    },
+    {
+      "tool": "fanout_check",
+      "args": {
+        "account": "ACC_0101",
+        "window_min": 30
+      }
+    },
+    {
+      "tool": "playbook",
+      "args": {
+        "typology": "FANOUT"
+      }
+    }
+  ],
+  "reasoning": "Fan-out alert: confirm recipients, velocity and account history."
+}

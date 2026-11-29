@@ -1,0 +1,13 @@
+{
+  "event_id": "E-000001",
+  "type": "HoldRequested",
+  "tx_id": "tx-example",
+  "msp": "BankBMSP",
+  "actor": "analyst:bankb-analyst-01",
+  "ts": "2026-12-01T10:07:00Z",
+  "case_id": "LC-0123456789ab",
+  "hold_id": "H-0123456789ab",
+  "payload": {
+    "amount_paise": 527272727
+  }
+}

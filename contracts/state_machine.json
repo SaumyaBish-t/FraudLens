@@ -1,0 +1,35 @@
+{
+  "version": "0.1.0",
+  "_doc": "Single source of truth for ledger state machines. Loaded by fraudlens/contracts/ledger.py and ledger/shared/src/stateMachine.ts. 'by' = who may submit: opener (bank that opened the case), requester (bank that requested the hold), holder (bank holding the account), both (requester AND holder approvals), any_bank, keeper (off-chain timer job, any org).",
+  "case": {
+    "initial": "OPENED",
+    "terminal": ["CLOSED"],
+    "transitions": [
+      { "from": "OPENED", "to": "EVIDENCE_ANCHORED", "fn": "AnchorEvidence", "by": "opener" },
+      { "from": "OPENED", "to": "CLOSED", "fn": "CloseCase", "by": "opener" },
+      { "from": "EVIDENCE_ANCHORED", "to": "EVIDENCE_ANCHORED", "fn": "AnchorEvidence", "by": "any_bank" },
+      { "from": "EVIDENCE_ANCHORED", "to": "HOLDS_ACTIVE", "fn": "RequestHold", "by": "opener" },
+      { "from": "EVIDENCE_ANCHORED", "to": "CLOSED", "fn": "CloseCase", "by": "opener" },
+      { "from": "HOLDS_ACTIVE", "to": "HOLDS_ACTIVE", "fn": "RequestHold", "by": "any_bank" },
+      { "from": "HOLDS_ACTIVE", "to": "CLOSED", "fn": "CloseCase", "by": "opener" },
+      { "from": "OPENED", "to": "ESCALATED", "fn": "EscalateCase", "by": "any_bank" },
+      { "from": "EVIDENCE_ANCHORED", "to": "ESCALATED", "fn": "EscalateCase", "by": "any_bank" },
+      { "from": "HOLDS_ACTIVE", "to": "ESCALATED", "fn": "EscalateCase", "by": "any_bank" },
+      { "from": "HOLDS_ACTIVE", "to": "ESCALATED", "fn": "FlagMissedDeadline", "by": "keeper" },
+      { "from": "ESCALATED", "to": "CLOSED", "fn": "CloseCase", "by": "opener" }
+    ]
+  },
+  "hold": {
+    "initial": "REQUESTED",
+    "terminal": ["REJECTED", "RELEASED", "EXPIRED"],
+    "transitions": [
+      { "from": "REQUESTED", "to": "ACKED", "fn": "AckHold", "by": "holder" },
+      { "from": "REQUESTED", "to": "REJECTED", "fn": "RejectHold", "by": "holder" },
+      { "from": "REQUESTED", "to": "DEADLINE_MISSED", "fn": "FlagMissedDeadline", "by": "keeper" },
+      { "from": "DEADLINE_MISSED", "to": "ACKED", "fn": "AckHold", "by": "holder" },
+      { "from": "DEADLINE_MISSED", "to": "REJECTED", "fn": "RejectHold", "by": "holder" },
+      { "from": "ACKED", "to": "RELEASED", "fn": "ReleaseHold", "by": "both" },
+      { "from": "ACKED", "to": "EXPIRED", "fn": "ExpireHold", "by": "keeper" }
+    ]
+  }
+}

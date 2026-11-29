@@ -1,0 +1,60 @@
+{
+  "typologies": [
+    "FANOUT",
+    "DORMANT_INFLOW"
+  ],
+  "claims": [
+    {
+      "id": "c1",
+      "kind": "numeric",
+      "text": "{{t3.account}} sent {{t3.total_out_paise}} to {{t3.distinct_recipients}} accounts within {{t3.window_min}} minutes",
+      "refs": [
+        "t3"
+      ],
+      "typology": null
+    },
+    {
+      "id": "c2",
+      "kind": "context",
+      "text": "The account had been dormant and was opened recently ({{t2.age_days}} days)",
+      "refs": [
+        "t2"
+      ],
+      "typology": null
+    },
+    {
+      "id": "c3",
+      "kind": "typology",
+      "text": "Pattern matches the rapid fan-out playbook",
+      "refs": [
+        "t3",
+        "pb:PB-FANOUT-03"
+      ],
+      "typology": "FANOUT"
+    },
+    {
+      "id": "c4",
+      "kind": "recommendation",
+      "text": "Request a partial hold of {{t5.hold_amount_paise}} on the remaining traced balance",
+      "refs": [
+        "t5"
+      ],
+      "typology": null
+    }
+  ],
+  "proposed_action": {
+    "type": "request_partial_hold",
+    "target_accounts": [
+      "ACC_0101"
+    ],
+    "rationale_claim_ids": [
+      "c1",
+      "c3",
+      "c4"
+    ]
+  },
+  "open_questions": [
+    "Were the 11 recipient accounts opened with the same device?"
+  ],
+  "disagreement": null
+}

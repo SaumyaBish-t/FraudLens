@@ -1,0 +1,12 @@
+{
+  "signal_id": "S-0123456789ab",
+  "fingerprint": "3e15a01cc6586d73e10617e6e96e28118461ab75680004b9855f30cf4c0f6b0a",
+  "epoch": "2026-12",
+  "typology": "FANOUT",
+  "score_band": "high",
+  "source_msp": "BankAMSP",
+  "target_msp": "BankBMSP",
+  "actor": "system:BankAMSP",
+  "nonce": "00000000000000000000000000000000",
+  "ts": "2026-12-01T10:01:00Z"
+}

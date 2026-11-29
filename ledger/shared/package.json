@@ -1,0 +1,10 @@
+{
+  "name": "@fraudlens/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Ledger contracts shared by chaincode, gateway and UI. Mirrors fraudlens/contracts/ledger.py.",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}
