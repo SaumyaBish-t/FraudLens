@@ -294,7 +294,14 @@ Events: one per transition, consumed by the gateway and pushed to the UI over a 
   - per-case ledger timeline with acknowledge (held amount recorded), dual release and deadline states;
   - recorded replay cache and `serve --replay` for an offline, instant demo;
   - numbers in claim text must match cited tool output.
-- **Not done yet:** real Fabric network on WSL2 (D4), evals and pitch (D4–D5).
+- **D4 (ledger) done:**
+  - real Fabric 2.5 network in Docker: Microfab (7 orgs, one channel) plus the chaincode as a service (CCaaS);
+  - `network/fabric.ts up|deploy|down`: esbuild bundle, install, approve, commit on all 7 peers;
+  - `FabricLedger` behind the same gateway REST API (`npm run gateway:fabric`);
+  - integration test on Fabric, including a negative check: an ack endorsed by one bank only is rejected (state-based endorsement works);
+  - the full demo (investigate, auto-signal, hold, ack, dual release, timeline) runs on Fabric;
+  - Fabric showed one rule the mock missed: no writes after a private-data range query. Signal keys changed to point reads, and the fake stub now enforces the rule.
+- **Not done yet:** evals and pitch (D4–D5).
 
 ### In scope for this deadline
 Bank-partitioned data · auto-signal at the threshold · numbers-by-reference + verifier + fault-inject · pro-rata partial hold · directed signals via implicit collections (with salted values) · state-based endorsement for hold ack (on Fabric; the mock emulates it) · Merkle evidence anchor · replay mode · red team · mini triage pilot.

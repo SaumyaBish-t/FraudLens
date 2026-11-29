@@ -24,6 +24,7 @@ evals/reports/*.json
 # fabric
 ledger/network/organizations/
 ledger/network/channel-artifacts/
+ledger/network/_cfg/
 
 # os / editors
 .DS_Store

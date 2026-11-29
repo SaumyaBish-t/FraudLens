@@ -15,18 +15,24 @@ class FakeStub {
   transientMap = new Map<string, Uint8Array>();
   txId = "tx-0";
   now = new Date();
+  pvtQueried = false; // Fabric: no writes after a private-data range query in the same tx
+  private writable() {
+    if (this.pvtQueried) throw new Error("PUT_STATE failed: Transaction has already performed queries on pvt data. Writes are not allowed");
+  }
 
   async getState(k: string) { return this.state.get(k) ?? new Uint8Array(); }
-  async putState(k: string, v: Uint8Array) { this.state.set(k, v); }
+  async putState(k: string, v: Uint8Array) { this.writable(); this.state.set(k, v); }
   async *getStateByRange(s: string, e: string) {
     for (const k of [...this.state.keys()].sort()) if (k >= s && k < e) yield { key: k, value: this.state.get(k)! };
   }
   async getPrivateData(c: string, k: string) { return this.priv.get(c)?.get(k) ?? new Uint8Array(); }
   async putPrivateData(c: string, k: string, v: Uint8Array) {
+    this.writable();
     if (!this.priv.has(c)) this.priv.set(c, new Map());
     this.priv.get(c)!.set(k, v);
   }
   async *getPrivateDataByRange(c: string, s: string, e: string) {
+    this.pvtQueried = true;
     const m = this.priv.get(c) ?? new Map();
     for (const k of [...m.keys()].sort()) if (k >= s && k < e) yield { key: k, value: m.get(k)! };
   }
@@ -41,6 +47,7 @@ let tx = 0;
 function ctxAs(stub: FakeStub, msp: string): any {
   stub.txId = `tx-${++tx}`;
   stub.transientMap = new Map();
+  stub.pvtQueried = false;
   return { stub, clientIdentity: { getMSPID: () => msp } };
 }
 
@@ -63,6 +70,9 @@ test("chaincode wrapper: case, signal via transient, hold with SBE, ack", async 
   await cc.ShareSignal(c);
   assert.equal(stub.priv.get("_implicit_org_BankBMSP")!.size, 1);
   assert.ok(!JSON.stringify(stub.events.at(-1)).includes(H("e")));
+  const q = ctxAs(stub, "BankBMSP");
+  q.stub.transientMap.set("query", Buffer.from(JSON.stringify({ fingerprint: H("e"), actor: "analyst:bankb-01" })));
+  assert.equal(JSON.parse(await cc.LookupSignal(q)).signals.length, 1, "lookup reads, then writes its audit event");
 
   const iso = (min: number) => new Date(Date.now() + min * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z");
   const held = JSON.parse(await cc.RequestHold(ctxAs(stub, "BankBMSP"), JSON.stringify({

@@ -120,7 +120,12 @@ hold:  REQUESTED ─AckHold(holder)→ ACKED ─ReleaseHold(both)→ RELEASED
 **Signals:**
 - directed: written to the target bank's implicit org collection `_implicit_org_<MSP>`;
 - each carries a random 16-byte `nonce` so the on-chain private-data hash is not brute-forceable;
-- `LookupSignal` is a transaction that emits `SignalLookedUp`, so lookups are auditable.
+- `LookupSignal` is a transaction that emits `SignalLookedUp`, so lookups are auditable;
+- one private key per (fingerprint, source bank, typology): `sig:<fp>:<source MSP>:<typology>`. The latest signal
+  wins, and a lookup does point reads over that fixed key set. Fabric forbids writes in a transaction after a
+  private-data range query, and `LookupSignal` must write its audit event;
+- on Fabric, `ShareSignal` is endorsed by the sender's and the target's peers, so the target holds the private data
+  at commit without relying on gossip pull.
 
 **Gateway REST** (same for MockLedger and FabricLedger). Headers `X-Org-Msp`, `X-Actor` (`analyst:<id>` or `system:<own MSP>`).
 

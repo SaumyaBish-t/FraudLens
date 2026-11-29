@@ -60,6 +60,12 @@ export class LedgerError extends Error {
 const BANK_MSPS = new Set<string>(BANK_IDS.map((b) => `${b}MSP`));
 const SCORE_BANDS = new Set<string>(["low", "medium", "high"]);
 const TYPOLOGY_SET = new Set<string>(TYPOLOGIES);
+/**
+ * One private key per (fingerprint, source bank, typology): the latest signal wins. Lookups use point
+ * reads over this fixed key set because Fabric forbids writes in a transaction after a private-data
+ * range query, and LookupSignal must write its audit event.
+ */
+const signalKey = (fingerprint: string, sourceMsp: string, typology: string) => `sig:${fingerprint}:${sourceMsp}:${typology}`;
 
 export const implicitCollection = (msp: string) => `_implicit_org_${msp}`;
 export const caseKey = (id: string) => `case:${id}`;
@@ -235,7 +241,7 @@ export class LedgerEngine {
       nonce: req.nonce,
       ts: iso(ctx.now),
     };
-    await this.kv.putPrivate(implicitCollection(req.target_msp), `sig:${sig.fingerprint}:${sig.signal_id}`, JSON.stringify(sig));
+    await this.kv.putPrivate(implicitCollection(req.target_msp), signalKey(sig.fingerprint, ctx.msp, sig.typology), JSON.stringify(sig));
     // public event carries no fingerprint and no customer data
     const event = await this.emit(ctx, "SignalShared", null, null, {
       signal_id: sig.signal_id,
@@ -250,8 +256,16 @@ export class LedgerEngine {
   async lookupSignal(ctx: TxCtx, req: { fingerprint: string }) {
     this.requireBank(ctx);
     need(ID_PATTERNS.sha256.test(req.fingerprint ?? ""), "fingerprint must be sha256 hex");
-    const rows = await this.kv.rangePrivate(implicitCollection(ctx.msp), `sig:${req.fingerprint}:`);
-    const signals = rows.map((r) => JSON.parse(r) as Signal);
+    const coll = implicitCollection(ctx.msp);
+    const signals: Signal[] = [];
+    for (const source of BANK_MSPS) {
+      if (source === ctx.msp) continue;
+      for (const t of TYPOLOGIES) {
+        const raw = await this.kv.getPrivate(coll, signalKey(req.fingerprint, source, t));
+        if (raw) signals.push(JSON.parse(raw) as Signal);
+      }
+    }
+    signals.sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : a.signal_id < b.signal_id ? -1 : 1));
     const event = await this.emit(ctx, "SignalLookedUp", null, null, {
       fingerprint_prefix: req.fingerprint.slice(0, 8),
       matches: signals.length,

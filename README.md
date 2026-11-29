@@ -77,6 +77,31 @@ That needs live keys in `.env`. The full flow covers request, acknowledge (the h
 
 The model narrative uses NIM or Cloudflare from `.env`. For reasoning models such as `gpt-oss`, set `LLM_REASONING_EFFORT=low` and `LLM_MAX_TOKENS=4096`, otherwise answers can come back empty and the deterministic template narrative is used instead. For a fast, offline demo, run once with `DEMO_MODE=record`, then use `DEMO_MODE=replay`.
 
+## Run on real Fabric (D4)
+
+Needs Docker Desktop. One container runs Microfab (Fabric 2.5: orderer and one peer per org, 7 orgs, channel `fraudlens`). A second container runs the chaincode as a service.
+
+```powershell
+cd ledger; npm run fabric:up; npm run fabric:deploy
+```
+
+```powershell
+cd ledger; npm run gateway:fabric
+```
+
+Then start the API and UI as usual. They talk to the same gateway REST API on port 7070, so nothing else changes. Check it with the integration test (case, private signal, hold with state-based endorsement, dual release):
+
+```powershell
+cd ledger; $env:FABRIC_IT="1"; npm run test:fabric
+```
+
+Notes:
+- `fabric:deploy` again after changing chaincode or shared engine code. It bundles with esbuild and bumps the sequence.
+- `fabric:down` removes the containers, which wipes all ledger state.
+- Org admin identities land in `ledger/network/_cfg/`, which is gitignored.
+- On Fabric the clock is real: `X-Mock-Now` is refused and the keeper runs every 15 s.
+- The mock gateway (`npm run gateway`) stays the default and the fallback.
+
 ## CLI (D1/D2)
 
 Generate the synthetic, bank-partitioned world (about 5 s; writes `data/rs5_8cr/`):

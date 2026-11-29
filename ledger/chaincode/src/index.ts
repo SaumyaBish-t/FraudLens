@@ -91,8 +91,17 @@ async function run<T extends { event: LedgerEvent }>(ctx: Context, p: Promise<T>
   try {
     const r = await p;
     ctx.stub.setEvent(r.event.type, Buffer.from(JSON.stringify(r.event), "utf8"));
-    const { event: _e, ...rest } = r;
-    return JSON.stringify(rest);
+    // the event is also returned so the submitting gateway can push it to its SSE stream at once
+    return JSON.stringify(r);
+  } catch (e) {
+    if (e instanceof LedgerError) throw new Error(`${e.code}: ${e.message}`);
+    throw e;
+  }
+}
+
+async function query(p: Promise<unknown>): Promise<string> {
+  try {
+    return JSON.stringify(await p);
   } catch (e) {
     if (e instanceof LedgerError) throw new Error(`${e.code}: ${e.message}`);
     throw e;
@@ -167,15 +176,26 @@ export class FraudLensContract extends Contract {
   }
 
   async GetCase(ctx: Context, caseId: string) {
-    return JSON.stringify(await engineFor(ctx).getCase(caseId));
+    return query(engineFor(ctx).getCase(caseId));
   }
 
   async GetHold(ctx: Context, holdId: string) {
-    return JSON.stringify(await engineFor(ctx).getHold(holdId));
+    return query(engineFor(ctx).getHold(holdId));
   }
 
   async GetCaseHistory(ctx: Context, caseId: string) {
-    return JSON.stringify(await engineFor(ctx).history(caseId));
+    return query(engineFor(ctx).history(caseId));
+  }
+
+  async ListHolds(ctx: Context, msp: string) {
+    return query(engineFor(ctx).listHolds(msp));
+  }
+
+  /** Keeper work list at `nowIso`. Evaluated, never submitted. */
+  async DueTimers(ctx: Context, nowIso: string) {
+    const now = new Date(nowIso);
+    if (Number.isNaN(now.getTime())) throw new Error("BAD_REQUEST: now must be ISO 8601");
+    return query(engineFor(ctx).dueTimers(now));
   }
 }
 

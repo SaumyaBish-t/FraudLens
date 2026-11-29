@@ -1,4 +1,4 @@
-"""Client for the ledger gateway (MockLedger now, FabricLedger on D4) + identifier fingerprints.
+"""Client for the ledger gateway (mock engine or Fabric, same REST API) + identifier fingerprints.
 
 Real identifiers (IFSC + account number) never leave this process: only HMAC fingerprints go
 to the ledger. The consortium key comes from ``SIGNAL_HMAC_KEY_HEX``; without it a fixed
@@ -55,7 +55,8 @@ class LedgerRejected(RuntimeError):
 @dataclass
 class LedgerClient:
     base_url: str = field(default_factory=lambda: os.environ.get("LEDGER_GATEWAY_URL", "http://127.0.0.1:7070"))
-    timeout_s: float = 5.0
+    # Fabric submits wait for commit (~0.5-2 s each, serialised in the gateway); the mock answers in ms
+    timeout_s: float = field(default_factory=lambda: float(os.environ.get("LEDGER_TIMEOUT_S", "20")))
     transport: httpx.BaseTransport | None = None  # tests inject a mock transport
 
     def __post_init__(self) -> None:

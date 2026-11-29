@@ -1,5 +1,6 @@
 // Ledger gateway: REST + Server-Sent Events over LedgerEngine.
-// LEDGER_IMPL=mock (default) runs the engine in-process on MemoryKV. FabricLedger arrives on D4.
+// LEDGER_IMPL=mock (default) runs the engine in-process on MemoryKV.
+// LEDGER_IMPL=fabric submits to the FraudLens chaincode on Fabric 2.5 (network/fabric.ts up + deploy).
 //
 // Identity (demo): headers X-Org-Msp and X-Actor. On Fabric the org comes from the client cert.
 // Mock-only: header X-Mock-Now (ISO UTC) overrides the clock so demos and tests can jump ahead.
@@ -10,6 +11,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { ORG_MSPS, type LedgerEvent, type MspId } from "../../shared/src/contracts.ts";
 import { LedgerEngine, LedgerError, type TxCtx } from "../../shared/src/engine.ts";
 import { MemoryKV } from "../../shared/src/memoryKv.ts";
+import { FabricLedger } from "./fabricLedger.ts";
 
 const STATUS: Record<string, number> = { BAD_REQUEST: 400, FORBIDDEN: 403, NOT_FOUND: 404, BAD_STATE: 409 };
 const ORGS = new Set<string>(ORG_MSPS);
@@ -20,6 +22,8 @@ export interface GatewayOptions {
   keeperIntervalMs?: number; // 0 disables the keeper loop
   allowMockClock?: boolean;
   corsOrigin?: string;
+  /** Use this ledger instead of an in-process engine (e.g. FabricLedger). Same method surface. */
+  ledger?: { impl: string; close?: () => void };
 }
 
 export interface Gateway {
@@ -57,7 +61,8 @@ async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> 
 }
 
 export async function startGateway(opts: GatewayOptions = {}): Promise<Gateway> {
-  const engine = new LedgerEngine(new MemoryKV(opts.file ?? null));
+  const engine = (opts.ledger ?? new LedgerEngine(new MemoryKV(opts.file ?? null))) as LedgerEngine;
+  const impl = opts.ledger?.impl ?? "mock";
   const sse = new Set<ServerResponse>();
   const recent: LedgerEvent[] = []; // replayed to new subscribers so a reloaded UI shows recent activity
   const RECENT_MAX = 100;
@@ -105,7 +110,7 @@ export async function startGateway(opts: GatewayOptions = {}): Promise<Gateway> 
   };
   const b = (body: Record<string, unknown>) => body as never;
 
-  route("GET", "/health", async () => ({ ok: true, impl: "mock" }));
+  route("GET", "/health", async () => ({ ok: true, impl }));
   route("POST", "/cases", async (req, _p, body) => withEvent(await engine.openCase(ctxFrom(req), b(body))));
   route("POST", "/cases/:case_id/evidence", async (req, p, body) =>
     withEvent(await engine.anchorEvidence(ctxFrom(req), b({ ...body, case_id: p.case_id }))));
@@ -191,7 +196,14 @@ export async function startGateway(opts: GatewayOptions = {}): Promise<Gateway> 
     }
     return out;
   };
-  const timer = opts.keeperIntervalMs ? setInterval(() => void runKeeper(), opts.keeperIntervalMs) : null;
+  let keeperBusy = false; // a Fabric keeper pass can outlast the interval
+  const timer = opts.keeperIntervalMs
+    ? setInterval(() => {
+        if (keeperBusy) return;
+        keeperBusy = true;
+        runKeeper().catch((e) => console.error("keeper:", e)).finally(() => (keeperBusy = false));
+      }, opts.keeperIntervalMs)
+    : null;
 
   await new Promise<void>((resolve) => server.listen(opts.port ?? 7070, "127.0.0.1", resolve));
   const addr = server.address();
@@ -205,14 +217,22 @@ export async function startGateway(opts: GatewayOptions = {}): Promise<Gateway> 
       if (timer) clearInterval(timer);
       for (const r of sse) r.end();
       await new Promise<void>((resolve) => server.close(() => resolve()));
+      opts.ledger?.close?.();
     },
   };
 }
 
-// Run directly: node --experimental-strip-types ledger/gateway/src/server.ts
+// Run directly: node --experimental-strip-types ledger/gateway/src/server.ts [--fabric]
 if (process.argv[1] && import.meta.filename === resolve(process.argv[1])) {
   const port = Number(process.env.LEDGER_PORT ?? 7070);
-  const file = process.env.MOCK_LEDGER_FILE ?? "../data/mock_ledger.json";
-  const gw = await startGateway({ port, file, keeperIntervalMs: 5000 });
-  console.log(`FraudLens ledger gateway (mock) on ${gw.url}  state=${file}`);
+  if (process.argv.includes("--fabric") || process.env.LEDGER_IMPL === "fabric") {
+    const cfg = process.env.FABRIC_CFG_DIR ?? resolve(import.meta.dirname, "../../network/_cfg");
+    const ledger = new FabricLedger(cfg);
+    const gw = await startGateway({ port, ledger, keeperIntervalMs: 15000, allowMockClock: false });
+    console.log(`FraudLens ledger gateway (fabric) on ${gw.url}  profile=${cfg}`);
+  } else {
+    const file = process.env.MOCK_LEDGER_FILE ?? "../data/mock_ledger.json";
+    const gw = await startGateway({ port, file, keeperIntervalMs: 5000 });
+    console.log(`FraudLens ledger gateway (mock) on ${gw.url}  state=${file}`);
+  }
 }

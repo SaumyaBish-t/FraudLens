@@ -13,6 +13,17 @@
       "port": 7070
     },
     {
+      "name": "ledger-gateway-fabric",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "ledger",
+        "run",
+        "gateway:fabric"
+      ],
+      "port": 7070
+    },
+    {
       "name": "api",
       "runtimeExecutable": "uv",
       "runtimeArgs": [
