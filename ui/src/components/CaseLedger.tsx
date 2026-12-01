@@ -61,7 +61,8 @@ export default function CaseLedger({ caseId, bank, events, merkleRoot }: {
   const c = data.case.case;
   const holds = data.case.holds;
   const anchor = data.case.anchors[0];
-  const acked = holds.filter((h) => h.state === "ACKED").length;
+  // released and expired holds were acknowledged first, so they still count here
+  const acked = holds.filter((h) => h.state === "ACKED" || h.state === "RELEASED" || h.state === "EXPIRED").length;
   const held = holds.filter((h) => h.state === "ACKED").reduce((s, h) => s + (h.held_amount_paise ?? h.amount_paise), 0);
   const myMsp = `${bank}MSP`;
 
@@ -84,7 +85,7 @@ export default function CaseLedger({ caseId, bank, events, merkleRoot }: {
         <>
           <div className="ledger-stats">
             <div><div className="eyebrow">Acknowledged</div><div className="kpi-v">{acked}/{holds.length}</div></div>
-            <div><div className="eyebrow">Held so far</div><div className="kpi-v">{rupees(held).replace(/\.\d\d$/, "")}</div></div>
+            <div><div className="eyebrow">Held now</div><div className="kpi-v">{rupees(held).replace(/\.\d\d$/, "")}</div></div>
           </div>
           <ul className="hold-list">
             {holds.map((h) => {
